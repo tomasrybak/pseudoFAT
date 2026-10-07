@@ -8,11 +8,12 @@
 // Disk layout:
 // | Description | FAT1 | FAT2 | cluster 0 (root dir) | cluster 1 | ... |
 //
-// Every struct here is written to the disk file byte by byte, so its size
-// and field order must never change silently. Fields are ordered so that the
-// compiler does not need to insert hidden padding; static_asserts at the
-// bottom verify that.
+// Structs are written to disk as raw bytes; their layout is fixed and
+// padding-free (checked by the static_asserts below).
 // ---------------------------------------------------------------------------
+
+// Author's login, stored in Description::signature to identify the format.
+constexpr char SIGNATURE[] = "trybak";
 
 // Size of one data cluster in bytes.
 constexpr int32_t CLUSTER_SIZE = 4096;
@@ -26,8 +27,8 @@ constexpr int32_t FAT_BAD_CLUSTER = INT32_MAX - 3;   // cluster must not be used
 // Superblock: stored at the very beginning of the disk file and describes
 // where everything else is.
 struct Description {
-    char    signature[9];          // author's login, e.g. "novak"
-    uint8_t reserved[3];           // explicit padding, keeps int32 fields aligned
+    char    signature[9];          // SIGNATURE, zero-padded
+    uint8_t reserved[3];           // padding to 4-byte alignment
     int32_t disk_size;             // total size of the filesystem in bytes
     int32_t cluster_size;          // size of one cluster in bytes
     int32_t cluster_count;         // number of data clusters
@@ -46,6 +47,7 @@ struct DirectoryItem {
     uint8_t reserved[3];           // explicit padding
 };
 
-// Compile-time checks: the build fails if the layout ever differs.
 static_assert(sizeof(Description) == 40, "Description must be 40 bytes");
 static_assert(sizeof(DirectoryItem) == 24, "DirectoryItem must be 24 bytes");
+static_assert(sizeof(SIGNATURE) <= sizeof(Description::signature),
+              "SIGNATURE does not fit into Description::signature");
