@@ -1,6 +1,6 @@
 #include <iostream>
 
-#include "filesystem.hpp"
+#include "fs/filesystem.hpp"
 
 // Entry point. Usage: zos_fs <disk_file>
 // The disk file holds the whole filesystem; it may not exist yet

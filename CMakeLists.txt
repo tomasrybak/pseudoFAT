@@ -6,7 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(zos_fs
         src/main.cpp
-        src/filesystem.cpp
+        src/fs/filesystem.cpp
 )
+
+# Includes are relative to src/, e.g. "fs/filesystem.hpp".
+target_include_directories(zos_fs PRIVATE src)
 
 target_compile_options(zos_fs PRIVATE -Wall -Wextra -Wpedantic)
