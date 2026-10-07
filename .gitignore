@@ -1,0 +1,6 @@
+# IDE (CLion / JetBrains)
+.idea/
+
+# Build output
+build/
+cmake-build-*/
