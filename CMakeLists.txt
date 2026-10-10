@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(zos_fs
         src/main.cpp
         src/fs/filesystem.cpp
+        src/shell/size_parser.cpp
 )
 
 # Includes are relative to src/, e.g. "fs/filesystem.hpp".
