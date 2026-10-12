@@ -71,8 +71,18 @@ offset 0        40             40 + 4n        40 + 8n
 | `fat2_start_address` | `int32_t` | byte offset of FAT2                      |
 | `data_start_address` | `int32_t` | byte offset of cluster 0                 |
 
-A disk file is accepted as formatted only if the signature, cluster size,
-FAT size and FAT1 offset match the expected values.
+All fields are derived from `disk_size` by one function
+(`make_description`), used both by `format` and when loading. A disk file is
+accepted as formatted only if `disk_size >= MIN_DISK_SIZE` and the stored
+superblock is byte-for-byte equal to the one recomputed from its
+`disk_size`.
+
+This matters because `fat_count` decides how much memory is allocated for
+the FAT. Without the check, a corrupted superblock with
+`fat_count = INT32_MAX` would request about 8 GB and the program would
+abort with `std::bad_alloc`. Derived from `disk_size <= INT32_MAX`, the FAT
+has at most about 523 000 entries (about 2 MB). Rule: never allocate based on
+a size read from disk before validating it.
 
 ### 3.3 FAT
 
@@ -115,6 +125,42 @@ characters (`".          "`, `"..         "`).
 Unlike real FAT, the root also has `.` and `..`. Every directory then looks
 the same and path resolution needs no special case for the root.
 
+#### Directories as files
+
+A directory is stored like a file whose content is an array of
+`DirectoryItem` records. It owns one cluster (its parent's entry points to
+it via `start_cluster`, the FAT marks it `FAT_FILE_END`); the filesystem
+interprets the bytes as records instead of raw data.
+
+Example: root contains directory `docs`, which contains `a.txt` (5000 B):
+
+```
+cluster 0 (root)              cluster 1 (docs)              clusters 2 -> 3 (a.txt)
+| .     dir  start=0 |        | .     dir  start=1 |        | 4096 B | 904 B + unused |
+| ..    dir  start=0 |        | ..    dir  start=0 |
+| DOCS  dir  start=1 | -----> | A.TXT file start=2 | -----> FAT: [2]=3, [3]=FAT_FILE_END
+| (free slots ...)   |        | size=5000          |
+FAT: [0]=FAT_FILE_END  [1]=FAT_FILE_END
+```
+
+- `size` is 0 for a directory because it has no meaning there. For a file,
+  `size` tells how many bytes of the last cluster are valid data. A directory
+  always spans exactly one cluster and its items are found by scanning the
+  slots (`name[0] != '\0'`), so no length is needed. Real FAT uses the same
+  convention.
+- Path resolution: `/docs/a.txt` starts in cluster 0, finds `DOCS` with
+  `is_file == 0`, continues in its `start_cluster`, finds `A       TXT`.
+  `..` is resolved the same way, as an ordinary entry pointing to the parent.
+- Limits: 170 slots minus `.` and `..` = 168 user items per directory;
+  one more yields `CANNOT CREATE FILE`. `rmdir` fails with `NOT EMPTY` if any
+  slot other than `.`/`..` is used; on success the directory's cluster is
+  freed in the FAT and its slot in the parent is zeroed.
+- Extension: larger directories could span a FAT chain like files do; lookup
+  would walk the chain and a full directory would allocate another cluster.
+
+OS perspective: a directory is a mapping from names to the location of the
+item's data, like a Unix directory maps names to inode numbers.
+
 ### 3.5 Binary representation
 
 Structures are written to the disk file as raw bytes. To make their layout
@@ -139,6 +185,22 @@ so the disk is always consistent and the state survives a restart.
 
 On start-up the superblock and FAT1 are read and validated. A missing or
 invalid disk file leaves the filesystem in the *unformatted* state.
+
+### Memory management
+
+The code never calls `new`/`delete` or `malloc`/`free`. Heap memory is owned
+by standard containers, which release it in their destructors (*RAII*), so
+no early `return` can leak:
+
+| Owner                         | Heap memory                               |
+|-------------------------------|-------------------------------------------|
+| `FileSystem::fat_` (`std::vector<int32_t>`) | FAT1, `fat_count` × 4 B      |
+| `fat`, `root` in `format`     | new FAT and one zeroed cluster buffer     |
+| `disk_path_`, `disk_`         | path string, `fstream` internal buffer    |
+
+Small fixed-size structures (`Description`, `DirectoryItem`) live on the
+stack. `format` builds the new FAT in a local vector and hands it over with
+`fat_ = std::move(fat)`, which transfers the buffer without copying.
 
 ### 4.1 `format`
 
