@@ -254,3 +254,70 @@ blocks actually written.
 The parser checks only the syntax. Whether a size is usable (minimum for one
 cluster, maximum `INT32_MAX` because of the `int32_t` fields in
 `Description`) is decided by `FileSystem::format()`, which knows the layout.
+
+### 5.2 Tokenizer (`shell/tokenizer`)
+
+`tokenize()` splits a command line into words separated by whitespace
+(`std::isspace`: space, tab, `\r`, `\n`).
+
+| Input                | Tokens                  |
+|----------------------|-------------------------|
+| `format 20MB`        | `format`, `20MB`        |
+| `   cp  a  b   `     | `cp`, `a`, `b`          |
+| empty / only spaces  | none                    |
+| `format 20MB\r`      | `format`, `20MB`        |
+
+- Single pass: a word ends at each whitespace character and is kept only if
+  it is non-empty. The last word has no trailing whitespace, so it is added
+  after the loop.
+- Treating `\r` as whitespace makes `load` scripts with Windows line endings
+  work (`std::getline` strips only `\n`).
+- No quoting or escaping. The spec guarantees syntactically correct input
+  and 8.3 names cannot contain spaces. A real shell lexer also handles
+  quotes, escapes and globs (`*`).
+- An empty token list (empty line) is ignored by the shell.
+
+### 5.3 Shell loop and command table (`shell/shell`, `commands/command.hpp`)
+
+`Shell::run(in, interactive)` reads lines from any `std::istream` until
+`exit` or end of input. The interactive session passes `std::cin`; `load`
+will pass an `std::ifstream` of the script, so it reuses the same loop
+without prompts.
+
+Each line goes through `execute()`:
+
+```
+"format 20MB" -> tokenize -> {"format", "20MB"}
+  1. empty line                 -> ignored
+  2. name not in table          -> UNKNOWN COMMAND
+  3. argument count out of range -> INVALID ARGUMENTS
+  4. needs_formatted, but not   -> FILESYSTEM NOT FORMATTED
+  5. handler(ctx, {"20MB"})
+```
+
+The command table is a `std::map<std::string, Command>` (*dispatch table*).
+Besides the handler, each entry holds the allowed argument count and
+whether the command needs a formatted filesystem. These checks are data
+in the table, done once in the loop, so no handler can forget them and a
+handler may index `args` without bounds checks.
+
+Handlers get a `Context` (the `FileSystem` and the `running` flag), not the
+whole `Shell`, so `commands/` does not depend on the shell. Handlers print
+their own output because some commands print data on success (`ls`, `cat`).
+
+The three shell messages are not defined by the assignment, which promises
+valid command names and argument counts; they exist for robustness.
+
+OS perspective: the shell is a user-space program; a handler plays the role
+of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
+`Result` is `errno` and `to_message()` is `strerror()`.
+
+### 5.4 How to add a command
+
+1. **Logic** in `FileSystem` (`fs/`): a method returning `Result`, no output.
+2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
+   converts arguments, calls the method, prints the result.
+3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
+   handler, min/max argument count and `needs_formatted`.
+
+The shell loop itself never changes.

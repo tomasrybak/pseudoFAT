@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include "fs/filesystem.hpp"
+#include "shell/shell.hpp"
 
 // Entry point. Usage: zos_fs <disk_file>
 // The disk file holds the whole filesystem; it may not exist yet
@@ -12,7 +13,7 @@ int main(int argc, char* argv[]) {
     }
 
     FileSystem fs(argv[1]);
-    std::cout << "Disk file: " << argv[1]
-              << (fs.is_formatted() ? " (formatted)" : " (not formatted)") << "\n";
+    Shell shell(fs);
+    shell.run(std::cin, true);
     return 0;
 }

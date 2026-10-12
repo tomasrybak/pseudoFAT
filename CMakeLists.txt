@@ -8,6 +8,9 @@ add_executable(zos_fs
         src/main.cpp
         src/fs/filesystem.cpp
         src/shell/size_parser.cpp
+        src/shell/tokenizer.cpp
+        src/shell/shell.cpp
+        src/commands/system_commands.cpp
 )
 
 # Includes are relative to src/, e.g. "fs/filesystem.hpp".
