@@ -27,10 +27,9 @@ constexpr int32_t FAT_BAD_CLUSTER = INT32_MAX - 3;   // cluster must not be used
 // Cluster holding the root directory.
 constexpr int32_t ROOT_CLUSTER = 0;
 
-// Names of the self and parent entries, stored like in real FAT: the dots
-// padded with spaces to the full 8 + 3 characters.
-constexpr char DOT_NAME[]    = ".          ";
-constexpr char DOTDOT_NAME[] = "..         ";
+// Names of the self and parent entries.
+constexpr char DOT_NAME[]    = ".";
+constexpr char DOTDOT_NAME[] = "..";
 
 // Superblock: stored at the very beginning of the disk file and describes
 // where everything else is.
@@ -50,18 +49,17 @@ struct Description {
 struct DirectoryItem {
     int32_t size;                  // file size in bytes, 0 for a directory
     int32_t start_cluster;         // first cluster of the item
-    char    name[12];              // 8.3 name without the dot: "ABC     TXT\0"
+    char    name[13];              // 8.3 name as typed, case-sensitive: "abc.txt\0"
     uint8_t is_file;               // 1 = file, 0 = directory
-    uint8_t reserved[3];           // explicit padding
+    uint8_t reserved[2];           // explicit padding
 };
 
 static_assert(sizeof(Description) == 40, "Description must be 40 bytes");
 static_assert(sizeof(DirectoryItem) == 24, "DirectoryItem must be 24 bytes");
 static_assert(sizeof(SIGNATURE) <= sizeof(Description::signature),
               "SIGNATURE does not fit into Description::signature");
-static_assert(sizeof(DOT_NAME) == sizeof(DirectoryItem::name)
-              && sizeof(DOTDOT_NAME) == sizeof(DirectoryItem::name),
-              "dot names must fill DirectoryItem::name exactly");
+static_assert(sizeof(DOTDOT_NAME) <= sizeof(DirectoryItem::name),
+              "dot names must fit into DirectoryItem::name");
 
 // Smallest disk with one cluster: superblock + one entry in each FAT + the
 // cluster itself. The largest is limited by the int32_t fields above.

@@ -86,9 +86,9 @@ Result FileSystem::format(int64_t size) {
     // both pointing to the root itself.
     DirectoryItem dot{};
     dot.start_cluster = ROOT_CLUSTER;
-    std::memcpy(dot.name, DOT_NAME, sizeof(dot.name));
+    std::memcpy(dot.name, DOT_NAME, sizeof(DOT_NAME));
     DirectoryItem dotdot = dot;
-    std::memcpy(dotdot.name, DOTDOT_NAME, sizeof(dotdot.name));
+    std::memcpy(dotdot.name, DOTDOT_NAME, sizeof(DOTDOT_NAME));
 
     std::vector<char> root(desc.cluster_size, 0);
     std::memcpy(root.data(), &dot, sizeof(dot));
