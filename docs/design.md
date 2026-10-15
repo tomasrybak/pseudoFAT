@@ -26,6 +26,17 @@ zos_fs <disk_file>
 Keeping the core free of I/O to the console means it can be tested on its
 own and all user-facing messages are defined in one place.
 
+Comments (always multiline blocks above declarations):
+
+- **Headers** document every declaration once, in Doxygen style: a summary
+  sentence, then `@param` / `@return`. Fields use trailing `///<`.
+- **`.cpp`, anonymous-namespace helpers** have no header, so their
+  `/** */` contract lives next to the definition.
+- **`.cpp`, definitions of declared functions** repeat nothing from the
+  header (two copies would drift apart). A non-obvious implementation
+  decision gets a `/* */` note (single `*`: a note, not API documentation).
+- Short `//` comments inside function bodies explain a single step.
+
 ### 2.1 Result codes (`fs/result.hpp`)
 
 Every core operation returns an `enum class Result`. `to_message()` maps it to
@@ -254,6 +265,60 @@ Like a real *quick format*, only metadata is written. Data clusters are not
 cleared; the FAT marks them free. Extending the file by its last byte
 creates a *sparse file*: `ls -l` reports the full size, `du` shows only the
 blocks actually written.
+
+### 4.2 Internal layers (private helpers of `FileSystem`)
+
+Public operations work with paths; each layer below only calls the one
+directly beneath it, so every detail of the on-disk format lives in one
+place:
+
+```
+public operations     format, (mkdir, ls, cd, ...)          paths -> Result
+directories           read_dir, write_dir_item, init_dir    DirectoryItem slots
+clusters and FAT      cluster_offset, set_fat_entry,        cluster indices
+                      allocate_cluster
+bytes                 read_bytes, write_bytes               offsets in the disk file
+```
+
+Helpers that touch the disk or the FAT are private members. Helpers that
+only work with data already in memory (`make_description`,
+`make_dir_cluster`, `item_name`, `find_entry`, `find_free_slot`) are free
+functions in an anonymous namespace in `filesystem.cpp`: they need no
+object state and stay invisible outside the file.
+
+- **Bytes.** `read_bytes` / `write_bytes` clear the stream's fail bit after
+  an error, so one failed operation does not make all later ones fail.
+- **FAT.** `set_fat_entry` is the only way to change the FAT. It writes the
+  entry to FAT1, then FAT2, and updates the in-memory copy only after both
+  writes succeeded, so memory never claims a state that is not on disk. A
+  crash between the two writes leaves FAT1 new and FAT2 old; the mismatch
+  is detectable by a consistency check.
+- **Allocation** is first-fit: the first `FAT_UNUSED` cluster is marked
+  `FAT_FILE_END` and returned, O(n) over the FAT. Alternatives are next-fit
+  (continue from the last allocated cluster) or a free-cluster bitmap; both
+  are faster but add state that must stay consistent with the FAT.
+  First-fit keeps data at the start of the disk. The cluster is not
+  cleared; its new owner writes it.
+- **Directories** are read as a whole cluster (one I/O, then an array
+  search) but written one 24-byte slot at a time: adding an item fills a
+  free slot, removing one writes a zeroed item. The slot count is
+  `cluster_size / 24` = 170; the remaining 16 bytes are unused.
+  `init_dir` writes an empty directory with `.` and `..`, built by the same
+  `make_dir_cluster` that `format` uses for the root.
+- **Names** are compared case-sensitively. `item_name` bounds the name by
+  the 13-byte field, so a corrupted name without `\0` cannot be read past
+  the item.
+
+**Write order.** Operations that create an item will write the pointed-to
+data before the pointer: allocate the cluster in the FAT, write its
+content, then add the entry to the parent directory. A crash at any point
+leaves at worst a leaked cluster (used in the FAT, referenced by nothing),
+never an entry pointing to garbage. This is the idea behind *ordered
+writes*; journaling file systems solve the same problem more generally.
+
+**Error mapping.** The helpers report I/O errors as `false` / `nullopt`.
+The assignment defines no I/O error message, so commands report a failed
+write as `CANNOT CREATE FILE` (known limitation).
 
 ## 5. Shell
 

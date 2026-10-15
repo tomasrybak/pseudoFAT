@@ -1,37 +1,157 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "result.hpp"
 #include "structures.hpp"
 
-// The whole pseudo-FAT filesystem, stored in one disk file on the host.
-// Owns the open file and keeps the superblock and FAT in memory; every
-// change is written straight through to the disk file.
+/**
+ * The whole pseudo-FAT filesystem, stored in one disk file on the host.
+ *
+ * Owns the open disk file and keeps the superblock and the FAT in memory.
+ * Every change is written straight through to the disk file, so the disk
+ * is always up to date and nothing has to be saved on exit.
+ *
+ * The class is layered: public operations work with paths, private helpers
+ * with directories, clusters and raw bytes. Only the lowest layer touches
+ * the disk file.
+ */
 class FileSystem {
 public:
-    // Opens an existing disk file. A missing file leaves the filesystem
-    // unformatted until `format` creates it.
+    /**
+     * Opens an existing disk file and loads its metadata.
+     *
+     * @param disk_path path of the disk file on the host; a missing or
+     *                  invalid file leaves the filesystem unformatted
+     *                  until `format` creates it
+     */
     explicit FileSystem(const std::string& disk_path);
 
+    /**
+     * Checks whether the disk file holds a valid filesystem.
+     *
+     * @return true if formatted
+     */
     bool is_formatted() const { return formatted_; }
 
-    // Creates an empty filesystem of `size` bytes, overwriting the disk file
-    // (or creating it). Fails with CannotCreateFile if the size is out of
-    // range or the file cannot be written; the disk is then unformatted.
+    /**
+     * Creates an empty filesystem, overwriting the disk file or creating it.
+     * The result has only the root directory with `.` and `..`.
+     *
+     * @param size total size of the disk file in bytes
+     * @return Ok, or CannotCreateFile if `size` is out of range or the
+     *         file cannot be written; the disk is then unformatted
+     */
     Result format(int64_t size);
 
 private:
-    // Reads the superblock and FAT1 from disk. Returns false if the file
-    // does not contain a valid filesystem.
+    // --- metadata --------------------------------------------------------
+
+    /**
+     * Reads the superblock and FAT1 from the disk file.
+     *
+     * @return false if the file does not contain a valid filesystem
+     */
     bool load_metadata();
+
+    /**
+     * Checks the loaded superblock against the layout `format` would write.
+     *
+     * @return true if `desc_` matches what `format` writes for its size
+     */
     bool is_valid_description() const;
 
-    // Writes `size` bytes at byte `offset` of the disk file.
+    // --- bytes -----------------------------------------------------------
+
+    /**
+     * Reads raw bytes from the disk file.
+     *
+     * @param offset byte offset in the disk file
+     * @param data   buffer of at least `size` bytes
+     * @param size   number of bytes to read
+     * @return false on an I/O error or if the file is too short
+     */
+    bool read_bytes(int64_t offset, void* data, int64_t size);
+
+    /**
+     * Writes raw bytes to the disk file.
+     *
+     * @param offset byte offset in the disk file
+     * @param data   bytes to write
+     * @param size   number of bytes to write
+     * @return false on an I/O error
+     */
     bool write_bytes(int64_t offset, const void* data, int64_t size);
+
+    // --- clusters and FAT ------------------------------------------------
+
+    /**
+     * @param cluster index of a data cluster
+     * @return byte offset of the cluster in the disk file
+     */
+    int64_t cluster_offset(int32_t cluster) const;
+
+    /**
+     * Sets one FAT entry in memory, FAT1 and FAT2. The only way to change
+     * the FAT, so both copies always stay in sync.
+     *
+     * @param cluster index of the entry, must be a valid cluster
+     * @param value   next cluster of the chain or one of the FAT_* marks
+     * @return false on an I/O error; memory is then left unchanged
+     */
+    bool set_fat_entry(int32_t cluster, int32_t value);
+
+    /**
+     * Finds the first free cluster (first-fit) and marks it FAT_FILE_END.
+     * The cluster's content is not cleared.
+     *
+     * @return the allocated cluster, or nullopt if the disk is full or the
+     *         FAT cannot be written
+     */
+    std::optional<int32_t> allocate_cluster();
+
+    // --- directories -----------------------------------------------------
+
+    /**
+     * Computes how many items fit into one directory.
+     *
+     * @return number of DirectoryItem slots in one cluster
+     */
+    std::size_t dir_capacity() const;
+
+    /**
+     * Reads all slots of a directory, used and free.
+     *
+     * @param cluster cluster of the directory
+     * @return dir_capacity() items, or nullopt on an I/O error
+     */
+    std::optional<std::vector<DirectoryItem>> read_dir(int32_t cluster);
+
+    /**
+     * Writes one slot of a directory; used to add (fill a free slot) and
+     * remove (write a zeroed item) entries.
+     *
+     * @param cluster cluster of the directory
+     * @param slot    index of the slot, less than dir_capacity()
+     * @param item    new content of the slot
+     * @return false on an I/O error
+     */
+    bool write_dir_item(int32_t cluster, std::size_t slot,
+                        const DirectoryItem& item);
+
+    /**
+     * Writes an empty directory: all slots free except `.` and `..`.
+     *
+     * @param cluster cluster of the new directory
+     * @param parent  cluster of its parent directory
+     * @return false on an I/O error
+     */
+    bool init_dir(int32_t cluster, int32_t parent);
 
     std::string          disk_path_;   // path of the disk file on the host
     std::fstream         disk_;        // open disk file (binary, read + write)
