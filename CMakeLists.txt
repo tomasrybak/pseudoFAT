@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(zos_fs
         src/main.cpp
         src/fs/filesystem.cpp
+        src/fs/name.cpp
         src/shell/size_parser.cpp
         src/shell/tokenizer.cpp
         src/shell/shell.cpp

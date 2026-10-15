@@ -111,16 +111,40 @@ basis for a consistency check.
 |-----------------|--------------|--------------------------------------------|
 | `size`          | `int32_t`    | file size in bytes, 0 for a directory      |
 | `start_cluster` | `int32_t`    | first cluster of the item                  |
-| `name`          | `char[12]`   | 8.3 name stored without the dot, `\0`-terminated |
+| `name`          | `char[13]`   | 8.3 name as typed (with the dot), `\0`-terminated |
 | `is_file`       | `uint8_t`    | 1 = file, 0 = directory                    |
-| `reserved`      | `uint8_t[3]` | explicit padding                           |
+| `reserved`      | `uint8_t[2]` | explicit padding                           |
 
 A directory occupies one cluster, i.e. at most 4096 / 24 = 170 entries.
 A slot is free when `name[0] == '\0'`, so a zeroed cluster is an empty
 directory. Every directory contains `.` and `..` entries; in the root both
 point to cluster 0, so `cd ..` in the root stays in the root (as in Unix).
-Their names are stored like in real FAT, padded with spaces to 11
-characters (`".          "`, `"..         "`).
+
+#### Names
+
+Names follow the 8.3 rule (base 1–8 characters, optional extension of at
+most 3, one dot at most) and are stored exactly as typed: `"a.txt\0"`,
+`"."`, `".."`. 8 + 1 + 3 + `\0` = 13 bytes. Names are case-sensitive as in
+Unix: `Docs` and `docs` are different entries.
+
+`is_valid_name` (`fs/name`) checks names of items the user creates.
+Allowed characters are ASCII letters, digits, `_` and `-`; `.` and `..`
+are rejected because they only exist as directory links. Non-ASCII
+characters such as `č` are rejected on purpose: in UTF-8 they take 2–4
+bytes, so the 8 + 3 limits would count bytes rather than characters, and
+the same visible name can arrive as different byte sequences (precomposed
+`č` vs `c` + combining caron, which macOS produces), so lookup by byte
+comparison would miss it. Real FAT has the same restriction for 8.3 names
+and stores anything else in separate long-file-name entries.
+
+Real FAT stores names differently: uppercased and padded with spaces into
+fixed fields, base at bytes 0–7 and extension at 8–10, without the dot
+(`"A       TXT"`). Fixed offsets suited 1980s assembly code (an extension
+check is a 3-byte compare at offset 8). Here every name comes from the user
+and goes back to the user in dotted form, so the padded format would only
+add an encoder and decoder; the dotted form needs just a validator and
+`ls` prints names directly. The field layout follows the course's 2026
+reference structures.
 
 Unlike real FAT, the root also has `.` and `..`. Every directory then looks
 the same and path resolution needs no special case for the root.
@@ -138,7 +162,7 @@ Example: root contains directory `docs`, which contains `a.txt` (5000 B):
 cluster 0 (root)              cluster 1 (docs)              clusters 2 -> 3 (a.txt)
 | .     dir  start=0 |        | .     dir  start=1 |        | 4096 B | 904 B + unused |
 | ..    dir  start=0 |        | ..    dir  start=0 |
-| DOCS  dir  start=1 | -----> | A.TXT file start=2 | -----> FAT: [2]=3, [3]=FAT_FILE_END
+| docs  dir  start=1 | -----> | a.txt file start=2 | -----> FAT: [2]=3, [3]=FAT_FILE_END
 | (free slots ...)   |        | size=5000          |
 FAT: [0]=FAT_FILE_END  [1]=FAT_FILE_END
 ```
@@ -148,8 +172,8 @@ FAT: [0]=FAT_FILE_END  [1]=FAT_FILE_END
   always spans exactly one cluster and its items are found by scanning the
   slots (`name[0] != '\0'`), so no length is needed. Real FAT uses the same
   convention.
-- Path resolution: `/docs/a.txt` starts in cluster 0, finds `DOCS` with
-  `is_file == 0`, continues in its `start_cluster`, finds `A       TXT`.
+- Path resolution: `/docs/a.txt` starts in cluster 0, finds `docs` with
+  `is_file == 0`, continues in its `start_cluster`, finds `a.txt`.
   `..` is resolved the same way, as an ordinary entry pointing to the parent.
 - Limits: 170 slots minus `.` and `..` = 168 user items per directory;
   one more yields `CANNOT CREATE FILE`. `rmdir` fails with `NOT EMPTY` if any
