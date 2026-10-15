@@ -6,11 +6,19 @@
 
 namespace {
 
+/**
+ * Binary size units.
+ */
 constexpr int64_t KB = 1024;
 constexpr int64_t MB = 1024 * KB;
 constexpr int64_t GB = 1024 * MB;
 
-// Returns the byte multiplier of a unit suffix, or 0 for an unknown unit.
+/**
+ * Converts a unit suffix to bytes, case-insensitive.
+ *
+ * @param unit suffix after the digits: "", "KB", "MB" or "GB"
+ * @return bytes per unit (no suffix means MB), or 0 for an unknown unit
+ */
 int64_t unit_multiplier(std::string unit) {
     for (char& c : unit) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));

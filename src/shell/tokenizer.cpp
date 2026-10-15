@@ -9,7 +9,6 @@ std::vector<std::string> tokenize(const std::string& line) {
 
     while (i < line.length()) {
 
-        // Check if the current character is whitespace
         if (std::isspace(static_cast<unsigned char>(line[i]))) {
 
             if (start_index < i) {

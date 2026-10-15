@@ -8,8 +8,10 @@
 
 namespace {
 
-// Shell-level errors. Not defined by the assignment, which guarantees valid
-// command names and argument counts; kept for robustness.
+/**
+ * Shell-level errors. Not defined by the assignment, which guarantees valid
+ * command names and argument counts; kept for robustness.
+ */
 constexpr const char* UNKNOWN_COMMAND = "UNKNOWN COMMAND";
 constexpr const char* NOT_FORMATTED = "FILESYSTEM NOT FORMATTED";
 

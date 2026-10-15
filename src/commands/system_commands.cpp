@@ -15,6 +15,6 @@ void cmd_format(Context& ctx, const Args& args) {
     std::cout << to_message(ctx.fs.format(*size)) << "\n";
 }
 
-void cmd_exit(Context& ctx, const Args& /*args*/) {
+void cmd_exit(Context& ctx, const Args& args) {
     ctx.running = false;
 }

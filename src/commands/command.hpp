@@ -6,24 +6,34 @@
 
 class FileSystem;
 
-// Printed when arguments are malformed, e.g. "format abc". Not defined by the
-// assignment, which guarantees syntactically valid input.
+/**
+ * Printed when arguments are malformed, e.g. "format abc". Not defined by
+ * the assignment, which guarantees syntactically valid input.
+ */
 constexpr const char* INVALID_ARGUMENTS = "INVALID ARGUMENTS";
 
-// Command arguments without the command name: "format 20MB" -> {"20MB"}.
+/**
+ * Command arguments without the command name: "format 20MB" -> {"20MB"}.
+ */
 using Args = std::vector<std::string>;
 
-// State a command handler may read or change.
+/**
+ * State a command handler may read or change.
+ */
 struct Context {
     FileSystem& fs;
     bool running = true;   // cleared by `exit` to stop the shell loop
 };
 
-// Handlers print their own output: on success some commands print data
-// (ls, cat, pwd), others just OK.
+/**
+ * Signature of a command handler. Handlers print their own output: on
+ * success some commands print data (ls, cat, pwd), others just OK.
+ */
 using Handler = void (*)(Context& ctx, const Args& args);
 
-// One entry of the shell's command table.
+/**
+ * One entry of the shell's command table.
+ */
 struct Command {
     Handler     handler;
     std::size_t min_args;          // the shell checks the count before calling

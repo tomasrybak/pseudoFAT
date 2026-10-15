@@ -2,14 +2,27 @@
 
 namespace {
 
-// ASCII only: a UTF-8 character such as 'č' takes several bytes, so the
-// 8 + 3 limits would count bytes, not characters, and the same name could
-// arrive in different byte forms (precomposed vs combining accent).
+/**
+ * Checks one character of a name. ASCII only: a UTF-8 character such as
+ * 'č' takes several bytes, so the 8 + 3 limits would count bytes, not
+ * characters, and the same name could arrive in different byte forms
+ * (precomposed vs combining accent).
+ *
+ * @param c character to check
+ * @return true for an ASCII letter, digit, '_' or '-'
+ */
 bool is_name_char(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
         || (c >= '0' && c <= '9') || c == '_' || c == '-';
 }
 
+/**
+ * Checks the base or the extension of a name.
+ *
+ * @param part       the base or the extension, without the dot
+ * @param max_length NAME_BASE_MAX or NAME_EXT_MAX
+ * @return true if not empty, not too long and made of name characters
+ */
 bool is_valid_part(std::string_view part, std::size_t max_length) {
     if (part.empty() || part.size() > max_length) {
         return false;
