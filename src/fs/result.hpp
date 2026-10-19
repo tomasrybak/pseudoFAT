@@ -11,6 +11,7 @@ enum class Result {
     Exist,              // target name is already taken
     NotEmpty,           // directory to remove still has items
     CannotCreateFile,   // no space, full directory, bad size, I/O failure
+    IoError,            // disk file cannot be read; not defined by the spec
 };
 
 /**
@@ -25,6 +26,7 @@ constexpr const char* to_message(Result result) {
         case Result::Exist:            return "EXIST";
         case Result::NotEmpty:         return "NOT EMPTY";
         case Result::CannotCreateFile: return "CANNOT CREATE FILE";
+        case Result::IoError:          return "I/O ERROR";
     }
     return "UNKNOWN ERROR";
 }

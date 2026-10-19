@@ -113,6 +113,30 @@ std::optional<std::size_t> find_free_slot(const std::vector<DirectoryItem>& item
     return std::nullopt;
 }
 
+/**
+ * Splits a path into its components. Empty components are skipped, so
+ * "/a//b/" gives {"a", "b"}, as on Linux. Whether the path is absolute or
+ * ends with '/' is checked by the caller.
+ *
+ * @param path absolute or relative path
+ * @return views into `path`, valid as long as `path` is
+ */
+std::vector<std::string_view> split_path(std::string_view path) {
+    std::vector<std::string_view> components;
+    std::size_t begin = 0;
+    while (begin <= path.size()) {
+        std::size_t end = path.find('/', begin);
+        if (end == std::string_view::npos) {
+            end = path.size();
+        }
+        if (end > begin) {
+            components.push_back(path.substr(begin, end - begin));
+        }
+        begin = end + 1;
+    }
+    return components;
+}
+
 }  // namespace
 
 FileSystem::FileSystem(const std::string& disk_path)
@@ -199,6 +223,7 @@ Result FileSystem::format(int64_t size) {
 
     desc_ = desc;
     fat_ = std::move(fat);
+    cwd_ = ROOT_CLUSTER;
     formatted_ = true;
     return Result::Ok;
 }
@@ -286,4 +311,64 @@ bool FileSystem::init_dir(int32_t cluster, int32_t parent) {
         make_dir_cluster(desc_.cluster_size, cluster, parent);
     return write_bytes(cluster_offset(cluster), data.data(),
                        static_cast<int64_t>(data.size()));
+}
+
+int32_t FileSystem::start_dir(std::string_view path) const {
+    return path.starts_with('/') ? ROOT_CLUSTER : cwd_;
+}
+
+/*
+ * A start cluster outside the data area can only come from a corrupted
+ * entry; it is reported as a missing path instead of being read.
+ * is_file values other than 0 are not treated as directories.
+ */
+Result FileSystem::walk(int32_t start,
+                        const std::vector<std::string_view>& components,
+                        int32_t& cluster) {
+    int32_t current = start;
+    for (std::string_view component : components) {
+        const std::optional<std::vector<DirectoryItem>> items = read_dir(current);
+        if (!items) {
+            return Result::IoError;
+        }
+        const std::optional<std::size_t> slot = find_entry(*items, component);
+        if (!slot) {
+            return Result::PathNotFound;
+        }
+        const DirectoryItem& item = (*items)[*slot];
+        if (item.is_file != 0
+            || item.start_cluster < 0 || item.start_cluster >= desc_.cluster_count) {
+            return Result::PathNotFound;
+        }
+        current = item.start_cluster;
+    }
+    cluster = current;
+    return Result::Ok;
+}
+
+Result FileSystem::resolve_dir(std::string_view path, int32_t& cluster) {
+    return walk(start_dir(path), split_path(path), cluster);
+}
+
+/*
+ * "/" has no last component; it is treated as "/." (as on Linux), so
+ * `mkdir /` fails with EXIST without a special case in the command.
+ */
+Result FileSystem::resolve_parent(std::string_view path, PathTarget& target) {
+    std::vector<std::string_view> components = split_path(path);
+    if (components.empty()) {
+        components.push_back(DOT_NAME);
+    }
+    const std::string_view name = components.back();
+    components.pop_back();
+
+    int32_t parent = ROOT_CLUSTER;
+    const Result result = walk(start_dir(path), components, parent);
+    if (result != Result::Ok) {
+        return result;
+    }
+    target.parent      = parent;
+    target.name        = std::string(name);
+    target.must_be_dir = path.ends_with('/');
+    return Result::Ok;
 }

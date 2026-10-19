@@ -5,6 +5,7 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "result.hpp"
@@ -153,9 +154,60 @@ private:
      */
     bool init_dir(int32_t cluster, int32_t parent);
 
+    // --- paths -----------------------------------------------------------
+
+    /**
+     * Where a path points to when its last component is not looked up yet.
+     */
+    struct PathTarget {
+        int32_t     parent = ROOT_CLUSTER;   // directory holding the item
+        std::string name;                    // last component; "." for "/"
+        bool        must_be_dir = false;     // path ended with '/'
+    };
+
+    /**
+     * @param path absolute or relative path
+     * @return root for an absolute path, the current directory otherwise
+     */
+    int32_t start_dir(std::string_view path) const;
+
+    /**
+     * Follows directory names from `start`. `.` and `..` are ordinary
+     * entries, so they need no special handling.
+     *
+     * @param start      directory to start in
+     * @param components names to follow
+     * @param cluster    receives the directory reached
+     * @return Ok; PathNotFound if a component is missing or is a file;
+     *         IoError if a directory cannot be read
+     */
+    Result walk(int32_t start, const std::vector<std::string_view>& components,
+                int32_t& cluster);
+
+    /**
+     * Resolves a path that must name a directory, e.g. for `cd` or `ls`.
+     *
+     * @param path    absolute or relative path
+     * @param cluster receives the directory's cluster
+     * @return Ok, PathNotFound or IoError, see walk()
+     */
+    Result resolve_dir(std::string_view path, int32_t& cluster);
+
+    /**
+     * Resolves all components but the last one, e.g. for `mkdir`, which
+     * needs a name that does not exist yet. The caller decides whether the
+     * last name must exist.
+     *
+     * @param path   absolute or relative path
+     * @param target receives the parent directory and the last name
+     * @return Ok, PathNotFound or IoError, see walk()
+     */
+    Result resolve_parent(std::string_view path, PathTarget& target);
+
     std::string          disk_path_;   // path of the disk file on the host
     std::fstream         disk_;        // open disk file (binary, read + write)
     Description          desc_{};      // superblock, copy of the on-disk one
     std::vector<int32_t> fat_;         // FAT1 in memory, one entry per cluster
+    int32_t              cwd_ = ROOT_CLUSTER;   // current directory, not persisted
     bool                 formatted_ = false;
 };

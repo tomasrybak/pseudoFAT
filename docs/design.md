@@ -51,9 +51,12 @@ the exact string required by the assignment:
 | `Exist`            | `EXIST`              | name already taken                          |
 | `NotEmpty`         | `NOT EMPTY`          | `rmdir` on a non-empty directory            |
 | `CannotCreateFile` | `CANNOT CREATE FILE` | no free cluster, full directory, bad size   |
+| `IoError`          | `I/O ERROR`          | disk file cannot be read (not in the spec)  |
 
-The enum only contains outcomes the spec has a message for; new values are
-added when a command needs a distinction the user must see.
+The spec allows messages that are more detailed or more precise, as long
+as they contain at least the given form. Every case the spec lists keeps
+its listed message; own values are added only for cases the spec does not
+cover, such as `IoError`.
 
 ## 3. On-disk format
 
@@ -318,8 +321,65 @@ never an entry pointing to garbage. This is the idea behind *ordered
 writes*; journaling file systems solve the same problem more generally.
 
 **Error mapping.** The helpers report I/O errors as `false` / `nullopt`.
-The assignment defines no I/O error message, so commands report a failed
-write as `CANNOT CREATE FILE` (known limitation).
+A failed read is reported as `I/O ERROR` (see 2.1). A failed write while
+creating something stays `CANNOT CREATE FILE`, which the spec defines for
+that case.
+
+### 4.3 Path resolution
+
+```
+public operations     mkdir, cd, ls, ...
+paths                 resolve_dir, resolve_parent -> walk
+directories           read_dir, ...
+```
+
+Every command that takes a path uses the same two functions, so no command
+parses paths itself:
+
+| Function         | Result                                         | Used by                         |
+|------------------|------------------------------------------------|---------------------------------|
+| `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`, target dir of `cp`  |
+| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `rm`, `incp`  |
+
+`resolve_parent` exists because the last name of `mkdir /a/new` must not
+exist yet. It does not decide whether the name must exist: `mkdir` wants it
+absent, `rmdir` present. That decision belongs to the command, which keeps
+the resolver reusable.
+
+Algorithm (`walk`): start in the root for a path starting with `/`, in the
+current directory otherwise; for each component read the directory, find
+the entry by name and continue in its `start_cluster`. A missing component
+or a file in the middle gives `PATH NOT FOUND`. `.` and `..` are ordinary
+entries on disk, so they need no special case. Cost: one cluster read and
+up to 170 name comparisons per component.
+
+Rules, chosen to match Linux:
+
+- Empty components are skipped: `a//b` = `a/b`, `docs/` = `docs`.
+- A trailing `/` means the item must be a directory (`cat a.txt/` fails on
+  Linux with "Not a directory"); `resolve_parent` reports it as
+  `must_be_dir` and the command checks it.
+- `/` has no last name and is treated as `/.`, so `mkdir /` gives `EXIST`
+  as on Linux, with no special case in the command.
+- `..` in the root stays in the root (the root's `..` points to itself).
+
+A corrupted entry whose `start_cluster` lies outside the data area is
+reported as `PATH NOT FOUND` instead of being followed.
+
+**Current directory.** `cwd_` (a cluster) is a member of `FileSystem`,
+starts at the root and is reset by `format`. It is not stored on disk:
+after a restart the program starts in `/`, as the spec requires.
+
+OS perspective: this is Linux's path lookup (`namei`, `link_path_walk`):
+component-by-component lookup in each directory. Real kernels cache
+results in the dentry cache and handle symlinks, mount points and
+permissions on the way. In a real OS the current directory belongs to the
+process (Linux: `task_struct->fs`), not to the filesystem; our
+`FileSystem` plays both roles because there is only one process.
+
+Extending it: a lookup cache would be a map `(dir cluster, name) ->
+cluster` inside `FileSystem`, cleared by `rmdir`/`mv`; commands would not
+change.
 
 ## 5. Shell
 
