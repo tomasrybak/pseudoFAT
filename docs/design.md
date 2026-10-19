@@ -381,6 +381,42 @@ Extending it: a lookup cache would be a map `(dir cluster, name) ->
 cluster` inside `FileSystem`, cleared by `rmdir`/`mv`; commands would not
 change.
 
+### 4.4 `mkdir`
+
+`FileSystem::mkdir(path)`, handler `cmd_mkdir` in `commands/dir_commands`.
+
+```
+1. resolve_parent(path)               -> PATH NOT FOUND / I/O ERROR
+2. read_dir(parent)                   -> I/O ERROR
+3. name already in parent             -> EXIST
+4. !is_valid_name(name)               -> CANNOT CREATE FILE
+5. no free slot in parent             -> CANNOT CREATE FILE
+6. allocate_cluster()                 -> CANNOT CREATE FILE  (disk full)
+7. init_dir(new, parent)              \  on failure: free the cluster,
+8. write_dir_item(parent, slot, item) /  CANNOT CREATE FILE
+-> OK
+```
+
+- **Checks before writes.** Steps 1-5 only read, so a rejected `mkdir`
+  changes nothing and needs no undo. Only a failed write (7, 8) rolls back
+  the allocation.
+- **Write order** follows 4.2: FAT, then the new cluster, then the entry in
+  the parent. A crash leaves at worst a leaked cluster.
+- **EXIST before the name check**, so `.` and `..` (invalid as new names,
+  but existing) give `EXIST`. Together with `/` resolving to `/.`, the
+  command needs no special case for `mkdir /`, `mkdir .` or `mkdir a/..`,
+  which all fail with `EXIST` as on Linux.
+- **Invalid names** (`verylongname`, `a*b`) give `CANNOT CREATE FILE`. The
+  spec defines no message for this case; a directory is a kind of file, so
+  "cannot create file" is accurate.
+- The name taken by a file also gives `EXIST`: names are unique within a
+  directory regardless of type.
+- A trailing `/` (`mkdir new/`) is accepted; the new item is a directory.
+
+OS perspective: Linux `mkdir(2)` does the same steps inside the kernel:
+path lookup of the parent, `EEXIST` check, inode + data block allocation,
+initialisation with `.` and `..`, then linking the name into the parent.
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)
@@ -466,7 +502,10 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 
 1. **Logic** in `FileSystem` (`fs/`): a method returning `Result`, no output.
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
-   converts arguments, calls the method, prints the result.
+   converts arguments, calls the method, prints the result. Handlers are
+   grouped by topic: `system_commands` (format, exit), `dir_commands`
+   (mkdir, later rmdir, ls, cd, pwd). A new file must be added to
+   `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.
 

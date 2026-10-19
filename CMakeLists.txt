@@ -12,6 +12,7 @@ add_executable(zos_fs
         src/shell/tokenizer.cpp
         src/shell/shell.cpp
         src/commands/system_commands.cpp
+        src/commands/dir_commands.cpp
 )
 
 # Includes are relative to src/, e.g. "fs/filesystem.hpp".

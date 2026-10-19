@@ -5,6 +5,8 @@
 #include <string_view>
 #include <utility>
 
+#include "fs/name.hpp"
+
 namespace {
 
 /**
@@ -225,6 +227,54 @@ Result FileSystem::format(int64_t size) {
     fat_ = std::move(fat);
     cwd_ = ROOT_CLUSTER;
     formatted_ = true;
+    return Result::Ok;
+}
+
+/*
+ * All checks run before the first write, so a rejected mkdir changes
+ * nothing. Writes go data first (FAT, new cluster, then the entry in the
+ * parent): a crash leaves at worst a leaked cluster, never an entry
+ * pointing to garbage. A trailing '/' ("mkdir new/") needs no check, the
+ * new item is a directory anyway.
+ */
+Result FileSystem::mkdir(std::string_view path) {
+    PathTarget target;
+    const Result resolved = resolve_parent(path, target);
+    if (resolved != Result::Ok) {
+        return resolved;
+    }
+
+    const std::optional<std::vector<DirectoryItem>> items = read_dir(target.parent);
+    if (!items) {
+        return Result::IoError;
+    }
+    // Before the name check: "." and ".." are invalid names, but they exist.
+    if (find_entry(*items, target.name)) {
+        return Result::Exist;
+    }
+    if (!is_valid_name(target.name)) {
+        return Result::CannotCreateFile;
+    }
+    const std::optional<std::size_t> slot = find_free_slot(*items);
+    if (!slot) {
+        return Result::CannotCreateFile;   // parent directory is full
+    }
+
+    const std::optional<int32_t> cluster = allocate_cluster();
+    if (!cluster) {
+        return Result::CannotCreateFile;   // disk is full
+    }
+
+    DirectoryItem item{};
+    std::memcpy(item.name, target.name.data(), target.name.size());
+    item.start_cluster = *cluster;
+    item.is_file = 0;
+    if (!init_dir(*cluster, target.parent)
+        || !write_dir_item(target.parent, *slot, item)) {
+        // Best effort: if this fails too, the cluster is only leaked.
+        set_fat_entry(*cluster, FAT_UNUSED);
+        return Result::CannotCreateFile;
+    }
     return Result::Ok;
 }
 

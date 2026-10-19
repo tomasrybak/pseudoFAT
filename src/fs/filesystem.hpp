@@ -50,6 +50,17 @@ public:
      */
     Result format(int64_t size);
 
+    /**
+     * Creates an empty directory with `.` and `..`.
+     *
+     * @param path absolute or relative path of the new directory
+     * @return Ok; PathNotFound if the parent does not exist; Exist if the
+     *         name is taken (also for "/", "." and ".."); CannotCreateFile
+     *         for an invalid name, a full directory, a full disk or a
+     *         failed write; IoError if the parent cannot be read
+     */
+    Result mkdir(std::string_view path);
+
 private:
     // --- metadata --------------------------------------------------------
 

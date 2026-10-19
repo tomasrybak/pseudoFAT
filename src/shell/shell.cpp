@@ -2,6 +2,7 @@
 
 #include <iostream>
 
+#include "commands/dir_commands.hpp"
 #include "commands/system_commands.hpp"
 #include "fs/filesystem.hpp"
 #include "shell/tokenizer.hpp"
@@ -23,6 +24,7 @@ Shell::Shell(FileSystem& fs)
           // name       handler       min max needs_formatted
           {"format", {cmd_format,  1,  1,  false}},
           {"exit",   {cmd_exit,    0,  0,  false}},
+          {"mkdir",  {cmd_mkdir,   1,  1,  true}},
       } {}
 
 void Shell::run(std::istream& in, bool interactive) {
