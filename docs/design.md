@@ -29,7 +29,8 @@ own and all user-facing messages are defined in one place.
 Comments (always multiline blocks above declarations):
 
 - **Headers** document every declaration once, in Doxygen style: a summary
-  sentence, then `@param` / `@return`. Fields use trailing `///<`.
+  sentence, then `@param` / `@return`. Fields, enum values and constants
+  use a short trailing `//`.
 - **`.cpp`, anonymous-namespace helpers** have no header, so their
   `/** */` contract lives next to the definition.
 - **`.cpp`, definitions of declared functions** repeat nothing from the

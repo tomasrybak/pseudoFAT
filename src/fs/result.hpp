@@ -6,11 +6,11 @@
  */
 enum class Result {
     Ok,
-    FileNotFound,       ///< source file / item does not exist
-    PathNotFound,       ///< target path or directory does not exist
-    Exist,              ///< target name is already taken
-    NotEmpty,           ///< directory to remove still has items
-    CannotCreateFile,   ///< no space, full directory, bad size, I/O failure
+    FileNotFound,       // source file / item does not exist
+    PathNotFound,       // target path or directory does not exist
+    Exist,              // target name is already taken
+    NotEmpty,           // directory to remove still has items
+    CannotCreateFile,   // no space, full directory, bad size, I/O failure
 };
 
 /**
