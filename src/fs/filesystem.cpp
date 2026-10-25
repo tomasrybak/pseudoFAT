@@ -253,7 +253,7 @@ Result FileSystem::mkdir(std::string_view path) {
         return Result::Exist;
     }
     if (!is_valid_name(target.name)) {
-        return Result::CannotCreateFile;
+        return Result::InvalidName;
     }
     const std::optional<std::size_t> slot = find_free_slot(*items);
     if (!slot) {

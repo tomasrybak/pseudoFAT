@@ -55,9 +55,10 @@ public:
      *
      * @param path absolute or relative path of the new directory
      * @return Ok; PathNotFound if the parent does not exist; Exist if the
-     *         name is taken (also for "/", "." and ".."); CannotCreateFile
-     *         for an invalid name, a full directory, a full disk or a
-     *         failed write; IoError if the parent cannot be read
+     *         name is taken (also for "/", "." and ".."); InvalidName
+     *         for an invalid name; CannotCreateFile for a full directory,
+     *         a full disk or a failed write; IoError if the parent cannot
+     *         be read
      */
     Result mkdir(std::string_view path);
 

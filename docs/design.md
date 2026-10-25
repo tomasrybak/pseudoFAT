@@ -52,11 +52,12 @@ the exact string required by the assignment:
 | `NotEmpty`         | `NOT EMPTY`          | `rmdir` on a non-empty directory            |
 | `CannotCreateFile` | `CANNOT CREATE FILE` | no free cluster, full directory, bad size   |
 | `IoError`          | `I/O ERROR`          | disk file cannot be read (not in the spec)  |
+| `InvalidName`      | `INVALID NAME`       | name too long or with forbidden characters  |
 
 The spec allows messages that are more detailed or more precise, as long
 as they contain at least the given form. Every case the spec lists keeps
 its listed message; own values are added only for cases the spec does not
-cover, such as `IoError`.
+cover, such as `IoError` and `InvalidName`.
 
 ## 3. On-disk format
 
@@ -389,7 +390,7 @@ change.
 1. resolve_parent(path)               -> PATH NOT FOUND / I/O ERROR
 2. read_dir(parent)                   -> I/O ERROR
 3. name already in parent             -> EXIST
-4. !is_valid_name(name)               -> CANNOT CREATE FILE
+4. !is_valid_name(name)               -> INVALID NAME
 5. no free slot in parent             -> CANNOT CREATE FILE
 6. allocate_cluster()                 -> CANNOT CREATE FILE  (disk full)
 7. init_dir(new, parent)              \  on failure: free the cluster,
@@ -406,9 +407,9 @@ change.
   but existing) give `EXIST`. Together with `/` resolving to `/.`, the
   command needs no special case for `mkdir /`, `mkdir .` or `mkdir a/..`,
   which all fail with `EXIST` as on Linux.
-- **Invalid names** (`verylongname`, `a*b`) give `CANNOT CREATE FILE`. The
-  spec defines no message for this case; a directory is a kind of file, so
-  "cannot create file" is accurate.
+- **Invalid names** (`verylongname`, `a*b`) give `INVALID NAME`. The spec
+  defines no message for this case; a separate code tells "fix your input"
+  apart from "the filesystem is full", which stays `CANNOT CREATE FILE`.
 - The name taken by a file also gives `EXIST`: names are unique within a
   directory regardless of type.
 - A trailing `/` (`mkdir new/`) is accepted; the new item is a directory.
