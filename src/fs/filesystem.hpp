@@ -62,6 +62,17 @@ public:
      */
     Result mkdir(std::string_view path);
 
+    /**
+     * Removes an empty directory.
+     *
+     * @param path absolute or relative path of the directory to remove
+     * @return Ok; PathNotFound if the directory does not exist; NotEmpty
+     *         if the directory is not empty; IoError if the directory cannot
+     *         be read or the parent cannot be written; InvalidArgument if the
+     *         path is "/" or "." or ".."
+     */
+    Result rmdir(std::string_view path);
+
 private:
     // --- metadata --------------------------------------------------------
 
@@ -156,6 +167,15 @@ private:
      */
     bool write_dir_item(int32_t cluster, std::size_t slot,
                         const DirectoryItem& item);
+
+    /**
+     * Removes an item from a directory by writing a zeroed slot.
+     *
+     * @param cluster cluster of the directory
+     * @param name    name of the item to remove
+     * @return false if the item is missing or on an I/O error
+     */
+    bool remove_dir_item(int32_t cluster, std::string_view name);
 
     /**
      * Writes an empty directory: all slots free except `.` and `..`.

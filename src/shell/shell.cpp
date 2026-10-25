@@ -25,6 +25,7 @@ Shell::Shell(FileSystem& fs)
           {"format", {cmd_format,  1,  1,  false}},
           {"exit",   {cmd_exit,    0,  0,  false}},
           {"mkdir",  {cmd_mkdir,   1,  1,  true}},
+          {"rmdir",  {cmd_rmdir,   1,  1,  true}},
       } {}
 
 void Shell::run(std::istream& in, bool interactive) {

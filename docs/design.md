@@ -53,11 +53,12 @@ the exact string required by the assignment:
 | `CannotCreateFile` | `CANNOT CREATE FILE` | no free cluster, full directory, bad size   |
 | `IoError`          | `I/O ERROR`          | disk file cannot be read (not in the spec)  |
 | `InvalidName`      | `INVALID NAME`       | name too long or with forbidden characters  |
+| `InvalidArgument`  | `INVALID ARGUMENT`   | operation not allowed, e.g. `rmdir /`       |
 
 The spec allows messages that are more detailed or more precise, as long
 as they contain at least the given form. Every case the spec lists keeps
 its listed message; own values are added only for cases the spec does not
-cover, such as `IoError` and `InvalidName`.
+cover, such as `IoError`, `InvalidName` and `InvalidArgument`.
 
 ## 3. On-disk format
 
@@ -418,6 +419,50 @@ OS perspective: Linux `mkdir(2)` does the same steps inside the kernel:
 path lookup of the parent, `EEXIST` check, inode + data block allocation,
 initialisation with `.` and `..`, then linking the name into the parent.
 
+### 4.5 `rmdir`
+
+`FileSystem::rmdir(path)`, handler `cmd_rmdir` in `commands/dir_commands`.
+
+```
+1. resolve_parent(path)               -> PATH NOT FOUND / I/O ERROR
+2. name is "." or ".."                -> INVALID ARGUMENT
+3. walk(parent, {name})               -> PATH NOT FOUND / I/O ERROR
+4. read_dir(child)                    -> I/O ERROR
+5. used slot other than . and ..      -> NOT EMPTY
+6. remove_dir_item(parent, name)      -> I/O ERROR
+7. set_fat_entry(child, FAT_UNUSED)   -> I/O ERROR
+8. child == cwd_: cwd_ = root
+-> OK
+```
+
+- **`.` and `..` are rejected first.** They are real entries, so without
+  the check `rmdir .` in an empty directory would zero its own `.` slot and
+  free the current directory's cluster. `/` resolves to `/.`, so
+  `rmdir /` is covered by the same check.
+- **`walk` for the last component** reuses its checks: a missing name, a
+  file (`rmdir a.txt`) and a start cluster outside the data area all give
+  `PATH NOT FOUND`, as for every other path component.
+- **Empty** means no used slot except `.` and `..`. `read_dir` returns all
+  `dir_capacity()` slots, so emptiness is a scan for `name[0] != '\0'`,
+  not a count of the returned items.
+- **Checks before writes**, as in `mkdir`: steps 1-5 only read.
+- **Write order is the reverse of `mkdir`**: first the entry in the parent
+  is zeroed (the directory becomes unreachable), then its cluster is freed.
+  A crash in between leaves a leaked cluster. The opposite order could
+  leave an entry pointing to a free cluster that the next allocation
+  overwrites. Rule: a crash may leak space, never leave a reference to
+  garbage.
+- **Current directory.** Removing it moves `cwd_` to the root, so `cwd_`
+  never points to a freed cluster. Linux keeps the process in the deleted
+  directory instead; we have no reference counting to support that. Only
+  `cwd_` itself needs the check: any ancestor of `cwd_` contains the path
+  to it, so it is never empty and fails with `NOT EMPTY`.
+
+OS perspective: Linux `rmdir(2)` returns `EINVAL` for `.`, `ENOTEMPTY` for
+a non-empty directory and `ENOTDIR` for a file. The inode is freed only
+when no process holds it, which is why a removed working directory still
+works there.
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)
@@ -505,7 +550,7 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, later rmdir, ls, cd, pwd). A new file must be added to
+   (mkdir, rmdir, later ls, cd, pwd). A new file must be added to
    `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.

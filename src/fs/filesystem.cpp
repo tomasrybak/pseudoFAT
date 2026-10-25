@@ -278,6 +278,53 @@ Result FileSystem::mkdir(std::string_view path) {
     return Result::Ok;
 }
 
+Result FileSystem::rmdir(std::string_view path) {
+    PathTarget target;
+
+    const Result resolved = resolve_parent(path, target);
+    if (resolved != Result::Ok) {
+        return resolved;
+    }
+
+    if (target.name == DOT_NAME || target.name == DOTDOT_NAME) {
+        return Result::InvalidArgument;
+    }
+
+    int32_t child_cluster = ROOT_CLUSTER;
+    const Result child_resolved = walk(target.parent, {target.name}, child_cluster);
+
+    if (child_resolved != Result::Ok) {
+        return child_resolved;
+    }
+
+    // Empty means only "." and ".." are used.
+    const std::optional<std::vector<DirectoryItem>> child_items = read_dir(child_cluster);
+    if (!child_items) {
+        return Result::IoError;
+    }
+
+    for (const auto& item : *child_items) {
+        std::string_view name = item_name(item);
+        if (!name.empty() && name != DOT_NAME && name != DOTDOT_NAME) {
+            return Result::NotEmpty;
+        }
+    }
+
+    if (!remove_dir_item(target.parent, target.name)) {
+        return Result::IoError;
+    }
+
+    if (!set_fat_entry(child_cluster, FAT_UNUSED)) {
+        return Result::IoError;
+    }
+
+    if (cwd_ == child_cluster) {
+        cwd_ = ROOT_CLUSTER; // so cwd_ never points to a freed cluster
+    }
+
+    return Result::Ok;
+}
+
 /*
  * A failed stream operation sets the fail bit, which would make every later
  * operation fail too. Clear it, so one error does not poison the stream.
@@ -354,6 +401,23 @@ bool FileSystem::write_dir_item(int32_t cluster, std::size_t slot,
     const int64_t offset = cluster_offset(cluster)
                          + static_cast<int64_t>(slot * sizeof(DirectoryItem));
     return write_bytes(offset, &item, sizeof(item));
+}
+
+bool FileSystem::remove_dir_item(int32_t cluster, std::string_view name) {
+    const std::optional<std::vector<DirectoryItem>> items = read_dir(cluster);
+
+    if (!items) {
+        return false;
+    }
+
+    const std::optional<std::size_t> slot = find_entry(*items, name);
+
+    if (!slot) {
+        return false;
+    }
+
+    DirectoryItem empty{};
+    return write_dir_item(cluster, *slot, empty);
 }
 
 bool FileSystem::init_dir(int32_t cluster, int32_t parent) {

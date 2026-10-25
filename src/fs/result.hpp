@@ -13,6 +13,7 @@ enum class Result {
     CannotCreateFile,   // no space, full directory, bad size, I/O failure
     IoError,            // disk file cannot be read; not defined by the spec
     InvalidName,        // name too long or invalid characters
+    InvalidArgument,    // operation not allowed on this item, e.g. rmdir /
 };
 
 /**
@@ -29,6 +30,7 @@ constexpr const char* to_message(Result result) {
         case Result::CannotCreateFile: return "CANNOT CREATE FILE";
         case Result::IoError:          return "I/O ERROR";
         case Result::InvalidName:      return "INVALID NAME";
+        case Result::InvalidArgument:  return "INVALID ARGUMENT";
     }
     return "UNKNOWN ERROR";
 }
