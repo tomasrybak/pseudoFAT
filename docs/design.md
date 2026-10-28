@@ -463,6 +463,36 @@ a non-empty directory and `ENOTDIR` for a file. The inode is freed only
 when no process holds it, which is why a removed working directory still
 works there.
 
+### 4.6 `ls`
+
+`FileSystem::ls(path, items)`, handler `cmd_ls` in `commands/dir_commands`.
+
+```
+cmd_ls: no argument -> path "."
+1. resolve_dir(path)                  -> PATH NOT FOUND / I/O ERROR
+2. read_dir(cluster)                  -> I/O ERROR
+3. keep used slots except . and ..
+-> cmd_ls prints "FILE: name" / "DIR: name" per item
+```
+
+- **The core returns data, the handler prints.** `ls` fills a vector of
+  `DirectoryItem`s; only `cmd_ls` knows the output format. A detailed
+  listing (`ls -l`) would change only the handler: `size` and
+  `start_cluster` are already in each item.
+- **No argument means `"."`.** The current directory is reached through
+  its own `.` entry, so the core has no special case for an empty path.
+- **`.` and `..` are hidden**, as in the assignment's example and Unix
+  `ls` without `-a`. Code that needs raw slots uses `read_dir`.
+- **Slot order, unsorted.** A freed slot is reused by the next item, so
+  after `rmdir b`, `mkdir d` the new `d` is listed where `b` was.
+- **A file gives `PATH NOT FOUND`** (`resolve_dir` rejects files); Unix
+  `ls file` prints the file's name instead. An empty directory prints
+  nothing.
+
+OS perspective: Unix `ls` is a user program, not a system call. It reads
+entries with `opendir`/`readdir` (`getdents(2)`), which also return the
+entries in on-disk order, and sorts them itself.
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)
@@ -550,7 +580,7 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, rmdir, later ls, cd, pwd). A new file must be added to
+   (mkdir, rmdir, ls, later cd, pwd). A new file must be added to
    `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.

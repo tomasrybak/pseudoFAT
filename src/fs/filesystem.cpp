@@ -325,6 +325,29 @@ Result FileSystem::rmdir(std::string_view path) {
     return Result::Ok;
 }
 
+Result FileSystem::ls(std::string_view path, std::vector<DirectoryItem>& items) {
+    items.clear();
+
+    int32_t cluster = ROOT_CLUSTER;
+    const Result resolved = resolve_dir(path, cluster);
+    if (resolved != Result::Ok) {
+        return resolved;
+    }
+
+    const std::optional<std::vector<DirectoryItem>> slots = read_dir(cluster);
+    if (!slots) {
+        return Result::IoError;
+    }
+
+    for (const auto& item : *slots) {
+        const std::string_view name = item_name(item);
+        if (!name.empty() && name != DOT_NAME && name != DOTDOT_NAME) {
+            items.push_back(item);
+        }
+    }
+    return Result::Ok;
+}
+
 /*
  * A failed stream operation sets the fail bit, which would make every later
  * operation fail too. Clear it, so one error does not poison the stream.

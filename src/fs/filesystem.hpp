@@ -73,6 +73,16 @@ public:
      */
     Result rmdir(std::string_view path);
 
+    /**
+     * Lists the items of a directory, without `.` and `..`, in slot order.
+     *
+     * @param path  absolute or relative path of the directory
+     * @param items receives the used items; cleared first
+     * @return Ok; PathNotFound if the directory does not exist or is a
+     *         file; IoError if a directory cannot be read
+     */
+    Result ls(std::string_view path, std::vector<DirectoryItem>& items);
+
 private:
     // --- metadata --------------------------------------------------------
 
