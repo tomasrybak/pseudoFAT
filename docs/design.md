@@ -372,6 +372,17 @@ reported as `PATH NOT FOUND` instead of being followed.
 starts at the root and is reset by `format`. It is not stored on disk:
 after a restart the program starts in `/`, as the spec requires.
 
+**Current path.** `cwd_path_` caches the absolute path of `cwd_` (e.g.
+`/a/b`) for `pwd` and the shell prompt. It is changed together with
+`cwd_`: `cd` updates it from its argument, `format` and `rmdir` of the
+current directory reset it to `/`. The cache cannot go stale because no
+other command changes a directory's path: `mv` and `cp` work on files
+only. Alternative: rebuild the path on demand by walking `..` up to the
+root and looking up each directory's name in its parent (classic Unix
+`getcwd`). No duplicated state, but several directory reads per prompt and
+more code; the cache was chosen for simplicity. A directory `mv` would
+have to update `cwd_path_` or switch to the rebuild.
+
 OS perspective: this is Linux's path lookup (`namei`, `link_path_walk`):
 component-by-component lookup in each directory. Real kernels cache
 results in the dentry cache and handle symlinks, mount points and
@@ -431,7 +442,7 @@ initialisation with `.` and `..`, then linking the name into the parent.
 5. used slot other than . and ..      -> NOT EMPTY
 6. remove_dir_item(parent, name)      -> I/O ERROR
 7. set_fat_entry(child, FAT_UNUSED)   -> I/O ERROR
-8. child == cwd_: cwd_ = root
+8. child == cwd_: cwd_ = root, cwd_path_ = "/"
 -> OK
 ```
 
@@ -492,6 +503,16 @@ cmd_ls: no argument -> path "."
 OS perspective: Unix `ls` is a user program, not a system call. It reads
 entries with `opendir`/`readdir` (`getdents(2)`), which also return the
 entries in on-disk order, and sorts them itself.
+
+### 4.7 `pwd`
+
+Handler `cmd_pwd` in `commands/dir_commands`: prints `cwd_path()`, the
+cached path from §4.3, and cannot fail. The interactive shell shows the
+same path in its prompt (`/a/b> `), or just `> ` before `format`.
+
+OS perspective: Linux `getcwd(2)` builds the path from the dentry cache;
+the shell's `$PWD` is a separate string cache kept by the shell, which is
+the same idea as `cwd_path_`.
 
 ## 5. Shell
 
@@ -580,7 +601,7 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, rmdir, ls, later cd, pwd). A new file must be added to
+   (mkdir, rmdir, ls, pwd, later cd). A new file must be added to
    `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.

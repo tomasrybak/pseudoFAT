@@ -17,3 +17,8 @@ void cmd_rmdir(Context& ctx, const Args& args);
  * Prints "FILE: name" or "DIR: name" per item; nothing for an empty one.
  */
 void cmd_ls(Context& ctx, const Args& args);
+
+/**
+ * pwd: prints the absolute path of the current directory, e.g. "/a/b".
+ */
+void cmd_pwd(Context& ctx, const Args& args);

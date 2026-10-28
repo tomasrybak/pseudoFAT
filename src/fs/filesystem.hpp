@@ -83,6 +83,12 @@ public:
      */
     Result ls(std::string_view path, std::vector<DirectoryItem>& items);
 
+    /**
+     * @return absolute path of the current directory, e.g. "/a/b"; "/" for
+     *         the root
+     */
+    const std::string& cwd_path() const { return cwd_path_; }
+
 private:
     // --- metadata --------------------------------------------------------
 
@@ -251,5 +257,8 @@ private:
     Description          desc_{};      // superblock, copy of the on-disk one
     std::vector<int32_t> fat_;         // FAT1 in memory, one entry per cluster
     int32_t              cwd_ = ROOT_CLUSTER;   // current directory, not persisted
+    // Cached path of cwd_, changed together with it. Only cd and rmdir can
+    // change it: mv and cp move files, never directories.
+    std::string          cwd_path_ = "/";
     bool                 formatted_ = false;
 };

@@ -226,6 +226,7 @@ Result FileSystem::format(int64_t size) {
     desc_ = desc;
     fat_ = std::move(fat);
     cwd_ = ROOT_CLUSTER;
+    cwd_path_ = "/";
     formatted_ = true;
     return Result::Ok;
 }
@@ -320,6 +321,7 @@ Result FileSystem::rmdir(std::string_view path) {
 
     if (cwd_ == child_cluster) {
         cwd_ = ROOT_CLUSTER; // so cwd_ never points to a freed cluster
+        cwd_path_ = "/";
     }
 
     return Result::Ok;

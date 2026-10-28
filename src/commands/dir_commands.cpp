@@ -28,3 +28,7 @@ void cmd_ls(Context& ctx, const Args& args) {
         std::cout << (item.is_file ? "FILE: " : "DIR: ") << item.name << "\n";
     }
 }
+
+void cmd_pwd(Context& ctx, const Args& /*args*/) {
+    std::cout << ctx.fs.cwd_path() << "\n";
+}
