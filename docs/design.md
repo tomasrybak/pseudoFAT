@@ -514,6 +514,44 @@ OS perspective: Linux `getcwd(2)` builds the path from the dentry cache;
 the shell's `$PWD` is a separate string cache kept by the shell, which is
 the same idea as `cwd_path_`.
 
+### 4.8 `cd`
+
+`FileSystem::cd(path)`, handler `cmd_cd` in `commands/dir_commands`.
+
+```
+1. resolve_dir(path)                  -> PATH NOT FOUND / I/O ERROR
+2. build the new path string:
+   start: "/" if path starts with '/', else cwd_path_
+   per component from split_path:
+     "."   -> nothing
+     ".."  -> cut at the last '/' ("/" if that is index 0)
+     name  -> append, with '/' unless the path is "/"
+3. cwd_ = cluster, cwd_path_ = new path
+```
+
+- **Check first, change state last.** Both fields are assigned only after
+  `resolve_dir` succeeded, and together, so a failed `cd` leaves the
+  shell exactly where it was and `cwd_path_` always names `cwd_`.
+- **Two ways to the same answer.** `cwd_` follows the `..` entries on
+  disk; the string follows plain path rules. They agree because
+  directories never move (§4.3). Root's `..` points to root and the string
+  rule keeps `/`, so `cd ..` in the root agrees too.
+- **The string is built from components, not copied.** `split_path`
+  drops empty components, so `/a//b/` gives `/a/b` without `//` or a
+  trailing `/`. The slash position is looked up again on every `..`,
+  because each appended name moves it (`cd a/..` from `/a` gives `/a`).
+- **A file gives `PATH NOT FOUND`** (`resolve_dir` rejects files).
+
+Tested cases: `..` first, in the middle and at the root; absolute paths
+with `..` (`cd /..`, `cd /a/..`); `cd a/../a/./`; a missing directory;
+`rmdir` of the current directory resets the prompt to `/`.
+
+OS perspective: `chdir(2)` resolves the path in the kernel and stores a
+reference to the directory's inode in the process, not a string. The
+shell's `cd` builtin then updates `$PWD` itself, logically (`cd ..`
+drops the last name of `$PWD`), which is the same split as `cwd_` and
+`cwd_path_`.
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)
@@ -601,7 +639,7 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, rmdir, ls, pwd, later cd). A new file must be added to
+   (mkdir, rmdir, ls, cd, pwd). A new file must be added to
    `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.

@@ -27,6 +27,7 @@ Shell::Shell(FileSystem& fs)
           {"mkdir",  {cmd_mkdir,   1,  1,  true}},
           {"rmdir",  {cmd_rmdir,   1,  1,  true}},
           {"ls",     {cmd_ls,      0,  1,  true}},
+          {"cd",     {cmd_cd,      1,  1,  true}},
           {"pwd",    {cmd_pwd,     0,  0,  true}},
       } {}
 

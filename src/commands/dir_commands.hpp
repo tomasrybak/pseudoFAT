@@ -19,6 +19,11 @@ void cmd_rmdir(Context& ctx, const Args& args);
 void cmd_ls(Context& ctx, const Args& args);
 
 /**
+ * cd <path>: changes the current working directory, e.g. "cd /docs".
+ */
+void cmd_cd(Context& ctx, const Args& args);
+
+/**
  * pwd: prints the absolute path of the current directory, e.g. "/a/b".
  */
 void cmd_pwd(Context& ctx, const Args& args);

@@ -29,6 +29,10 @@ void cmd_ls(Context& ctx, const Args& args) {
     }
 }
 
+void cmd_cd(Context& ctx, const Args& args) {
+    std::cout << to_message(ctx.fs.cd(args[0])) << "\n";
+}
+
 void cmd_pwd(Context& ctx, const Args& /*args*/) {
     std::cout << ctx.fs.cwd_path() << "\n";
 }

@@ -350,6 +350,39 @@ Result FileSystem::ls(std::string_view path, std::vector<DirectoryItem>& items) 
     return Result::Ok;
 }
 
+Result FileSystem::cd(std::string_view path) {
+    int32_t cluster = ROOT_CLUSTER;
+
+    const Result resolved = resolve_dir(path, cluster);
+    if (resolved != Result::Ok) {
+        return resolved;
+    }
+
+    std::string new_path = path.starts_with('/') ? "/" : cwd_path_;
+
+    for (const auto& item: split_path(path)) {
+        if (item == DOT_NAME) continue;
+        if (item == DOTDOT_NAME) {
+            const std::size_t pos = new_path.find_last_of('/');
+            if (pos == 0) {
+                new_path = "/";
+            } else {
+                new_path.erase(pos);
+            }
+        } else {
+            if (!new_path.empty() && new_path.back() != '/') {
+                new_path += '/';
+            }
+            new_path += item;
+        }
+    }
+
+    cwd_ = cluster;
+    cwd_path_ = new_path;
+
+    return Result::Ok;
+}
+
 /*
  * A failed stream operation sets the fail bit, which would make every later
  * operation fail too. Clear it, so one error does not poison the stream.

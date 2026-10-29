@@ -84,6 +84,15 @@ public:
     Result ls(std::string_view path, std::vector<DirectoryItem>& items);
 
     /**
+     * Changes the current working directory.
+     *
+     * @param path absolute or relative path of the new current directory
+     * @return Ok; PathNotFound if the directory does not exist or is a file;
+     *         IoError if a directory cannot be read
+     */
+    Result cd(std::string_view path);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */
