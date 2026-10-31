@@ -287,10 +287,28 @@ bytes                 read_bytes, write_bytes               offsets in the disk 
 ```
 
 Helpers that touch the disk or the FAT are private members. Helpers that
-only work with data already in memory (`make_description`,
-`make_dir_cluster`, `item_name`, `find_entry`, `find_free_slot`) are free
-functions in an anonymous namespace in `filesystem.cpp`: they need no
-object state and stay invisible outside the file.
+only work with data already in memory need no object state, so they are
+free functions, grouped by what they know about:
+
+- the directory format (`make_dir_cluster`, `item_name`, `find_entry`,
+  `find_free_slot`) in `fs/directory`,
+- the name and path syntax (`is_valid_name`, `split_path`) in `fs/name`,
+- the superblock layout (`make_description`) in an anonymous namespace in
+  `filesystem.cpp`, its only user.
+
+`directory.hpp` and `name.hpp` are internal to `src/fs/`; the shell and the
+commands see only `filesystem.hpp`. Grouping by topic instead of one
+"utils" file keeps each module cohesive: it changes for one reason only.
+
+The class itself is implemented in several files, one per layer
+(decision 2026-10-25: one class, no new classes):
+
+| File             | Contents                                                |
+|------------------|---------------------------------------------------------|
+| `filesystem.cpp` | construction, loading and validating metadata, `format` |
+| `fs_storage.cpp` | bytes, FAT, directory slots                             |
+| `fs_paths.cpp`   | path resolution (4.3)                                   |
+| `fs_dir_ops.cpp` | `mkdir`, `rmdir`, `ls`, `cd`                            |
 
 - **Bytes.** `read_bytes` / `write_bytes` clear the stream's fail bit after
   an error, so one failed operation does not make all later ones fail.

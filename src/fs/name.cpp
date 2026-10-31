@@ -46,3 +46,19 @@ bool is_valid_name(std::string_view name) {
     return is_valid_part(name.substr(0, dot), NAME_BASE_MAX)
         && is_valid_part(name.substr(dot + 1), NAME_EXT_MAX);
 }
+
+std::vector<std::string_view> split_path(std::string_view path) {
+    std::vector<std::string_view> components;
+    std::size_t begin = 0;
+    while (begin <= path.size()) {
+        std::size_t end = path.find('/', begin);
+        if (end == std::string_view::npos) {
+            end = path.size();
+        }
+        if (end > begin) {
+            components.push_back(path.substr(begin, end - begin));
+        }
+        begin = end + 1;
+    }
+    return components;
+}

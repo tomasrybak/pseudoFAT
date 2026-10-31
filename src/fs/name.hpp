@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
 /**
  * Longest base name and extension of an 8.3 item name.
@@ -19,3 +20,13 @@ constexpr std::size_t NAME_EXT_MAX  = 3;
  *         directory self/parent links
  */
 bool is_valid_name(std::string_view name);
+
+/**
+ * Splits a path into its components. Empty components are skipped, so
+ * "/a//b/" gives {"a", "b"}, as on Linux. Whether the path is absolute or
+ * ends with '/' is checked by the caller.
+ *
+ * @param path absolute or relative path
+ * @return views into `path`, valid as long as `path` is
+ */
+std::vector<std::string_view> split_path(std::string_view path);
