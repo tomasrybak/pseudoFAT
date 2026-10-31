@@ -127,10 +127,15 @@ basis for a consistency check.
 | Field           | Type         | Meaning                                    |
 |-----------------|--------------|--------------------------------------------|
 | `size`          | `int32_t`    | file size in bytes, 0 for a directory      |
-| `start_cluster` | `int32_t`    | first cluster of the item                  |
+| `start_cluster` | `int32_t`    | first cluster of the item, `NO_CLUSTER` (-1) for an empty file |
 | `name`          | `char[13]`   | 8.3 name as typed (with the dot), `\0`-terminated |
 | `is_file`       | `uint8_t`    | 1 = file, 0 = directory                    |
 | `reserved`      | `uint8_t[2]` | explicit padding                           |
+
+An empty file owns no cluster. Real FAT stores 0 for this, because its
+data clusters are numbered from 2; here cluster 0 is the root, so the
+explicit sentinel `NO_CLUSTER` is used. It can never be a valid index, and
+it is allowed only for a file of size 0.
 
 A directory occupies one cluster, i.e. at most 4096 / 24 = 170 entries.
 A slot is free when `name[0] == '\0'`, so a zeroed cluster is an empty
@@ -323,6 +328,18 @@ The class itself is implemented in several files, one per layer
   are faster but add state that must stay consistent with the FAT.
   First-fit keeps data at the start of the disk. The cluster is not
   cleared; its new owner writes it.
+- **Chains** (for files, M3): `allocate_chain(n)` first only *counts* n
+  free clusters, so a file larger than the free space fails before any
+  write. Then it links them (first-fit, so a chain can be fragmented, e.g.
+  1,2,3,6,7 after a deletion; `defrag` fixes that). If a FAT write fails,
+  every entry up to and including the failed one is reset: `set_fat_entry`
+  may have written FAT1 before FAT2 failed, and FAT1 is what gets loaded.
+  `read_chain(start)` follows the links and rejects a corrupted chain
+  (`I/O ERROR`): every link must be a valid cluster number (this also
+  rejects `FAT_UNUSED` / `FAT_BAD_CLUSTER`), and a chain longer than
+  `cluster_count` must contain a cycle. Whether the chain length matches
+  the file size is checked by the caller, which knows the size.
+  `free_chain` marks the clusters `FAT_UNUSED`.
 - **Directories** are read as a whole cluster (one I/O, then an array
   search) but written one 24-byte slot at a time: adding an item fills a
   free slot, removing one writes a zeroed item. The slot count is

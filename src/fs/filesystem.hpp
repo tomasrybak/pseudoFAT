@@ -164,6 +164,33 @@ private:
      */
     std::optional<int32_t> allocate_cluster();
 
+    /**
+     * Allocates `count` free clusters (first-fit, not necessarily
+     * contiguous) and links them into one chain ending with FAT_FILE_END.
+     *
+     * @param count number of clusters; 0 gives an empty chain
+     * @return the clusters in chain order, or nullopt if fewer than `count`
+     *         are free or the FAT cannot be written
+     */
+    std::optional<std::vector<int32_t>> allocate_chain(std::size_t count);
+
+    /**
+     * Follows a chain through the FAT.
+     *
+     * @param start first cluster of the item, or NO_CLUSTER
+     * @return the clusters in chain order (empty for NO_CLUSTER), or nullopt
+     *         if the chain is corrupted: an invalid cluster number or a cycle
+     */
+    std::optional<std::vector<int32_t>> read_chain(int32_t start) const;
+
+    /**
+     * Marks every cluster of a chain as FAT_UNUSED.
+     *
+     * @param clusters chain from read_chain or allocate_chain
+     * @return false on a write error; the clusters not freed yet are leaked
+     */
+    bool free_chain(const std::vector<int32_t>& clusters);
+
     // --- directories -----------------------------------------------------
 
     /**

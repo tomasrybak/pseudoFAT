@@ -37,6 +37,12 @@ constexpr int32_t FAT_BAD_CLUSTER = INT32_MAX - 3;   // cluster must not be used
 constexpr int32_t ROOT_CLUSTER = 0;
 
 /**
+ * DirectoryItem::start_cluster of an item that owns no cluster (an empty
+ * file). Real FAT uses 0 for this; here cluster 0 is the root.
+ */
+constexpr int32_t NO_CLUSTER = -1;
+
+/**
  * Names of the self and parent entries present in every directory.
  */
 constexpr char DOT_NAME[]    = ".";

@@ -58,6 +58,74 @@ std::optional<int32_t> FileSystem::allocate_cluster() {
 }
 
 /*
+ * The first loop only counts: a request larger than the free space fails
+ * before anything is written. A write error in the second loop rolls back
+ * every entry up to and including the failed one, since set_fat_entry may
+ * have written FAT1 before FAT2 failed.
+ */
+std::optional<std::vector<int32_t>> FileSystem::allocate_chain(std::size_t count) {
+    std::vector<int32_t> clusters;
+    for (int32_t cluster = 0;
+         cluster < desc_.cluster_count && clusters.size() < count; ++cluster) {
+        if (fat_[cluster] == FAT_UNUSED) {
+            clusters.push_back(cluster);
+        }
+    }
+    if (clusters.size() < count) {
+        return std::nullopt;
+    }
+
+    for (std::size_t i = 0; i < clusters.size(); ++i) {
+        const int32_t next = i + 1 < clusters.size() ? clusters[i + 1] : FAT_FILE_END;
+        if (!set_fat_entry(clusters[i], next)) {
+            // Best effort: what cannot be rolled back is only leaked.
+            for (std::size_t j = 0; j <= i; ++j) {
+                set_fat_entry(clusters[j], FAT_UNUSED);
+            }
+            return std::nullopt;
+        }
+    }
+    return clusters;
+}
+
+/*
+ * Every cluster number is range-checked before it indexes fat_, which also
+ * rejects FAT_UNUSED and FAT_BAD_CLUSTER as a link. A valid chain visits
+ * each cluster at most once, so more than cluster_count steps means a cycle.
+ */
+std::optional<std::vector<int32_t>> FileSystem::read_chain(int32_t start) const {
+    std::vector<int32_t> clusters;
+    if (start == NO_CLUSTER) {
+        return clusters;
+    }
+
+    const std::size_t max_length = static_cast<std::size_t>(desc_.cluster_count);
+    int32_t current = start;
+    while (true) {
+        if (current < 0 || current >= desc_.cluster_count
+            || clusters.size() >= max_length) {
+            return std::nullopt;
+        }
+        clusters.push_back(current);
+
+        const int32_t next = fat_[current];
+        if (next == FAT_FILE_END) {
+            return clusters;
+        }
+        current = next;
+    }
+}
+
+bool FileSystem::free_chain(const std::vector<int32_t>& clusters) {
+    for (int32_t cluster : clusters) {
+        if (!set_fat_entry(cluster, FAT_UNUSED)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
  * The remainder of the cluster (4096 % 24 = 16 bytes) is never used.
  */
 std::size_t FileSystem::dir_capacity() const {
