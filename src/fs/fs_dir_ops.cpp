@@ -68,17 +68,16 @@ Result FileSystem::rmdir(std::string_view path) {
 
     int32_t child_cluster = ROOT_CLUSTER;
     const Result child_resolved = walk(target.parent, {target.name}, child_cluster);
-
     if (child_resolved != Result::Ok) {
         return child_resolved;
     }
 
-    // Empty means only "." and ".." are used.
     const std::optional<std::vector<DirectoryItem>> child_items = read_dir(child_cluster);
     if (!child_items) {
         return Result::IoError;
     }
 
+    // Empty means only "." and ".." are used.
     for (const auto& item : *child_items) {
         std::string_view name = item_name(item);
         if (!name.empty() && name != DOT_NAME && name != DOTDOT_NAME) {
@@ -86,14 +85,13 @@ Result FileSystem::rmdir(std::string_view path) {
         }
     }
 
+    // Unlink before freeing: a crash in between only leaks the cluster.
     if (!remove_dir_item(target.parent, target.name)) {
         return Result::IoError;
     }
-
     if (!set_fat_entry(child_cluster, FAT_UNUSED)) {
         return Result::IoError;
     }
-
     if (cwd_ == child_cluster) {
         cwd_ = ROOT_CLUSTER; // so cwd_ never points to a freed cluster
         cwd_path_ = "/";
@@ -133,8 +131,8 @@ Result FileSystem::cd(std::string_view path) {
         return resolved;
     }
 
+    // The target is valid; only the cached path text is left to build.
     std::string new_path = path.starts_with('/') ? "/" : cwd_path_;
-
     for (const auto& item: split_path(path)) {
         if (item == DOT_NAME) continue;
         if (item == DOTDOT_NAME) {
