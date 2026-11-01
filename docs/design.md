@@ -591,6 +591,68 @@ shell's `cd` builtin then updates `$PWD` itself, logically (`cd ..`
 drops the last name of `$PWD`), which is the same split as `cwd_` and
 `cwd_path_`.
 
+### 4.9 `incp`
+
+`FileSystem::create_file(path, source, size)` in `fs/fs_file_ops.cpp`,
+handler `cmd_incp` in `commands/file_commands`.
+
+```
+handler:
+1. host file is not a regular file / cannot be opened -> FILE NOT FOUND
+2. size = file_size(host file), open as binary stream
+create_file:
+3. resolve_parent(path)               -> PATH NOT FOUND / I/O ERROR
+4. path ends with '/'                 -> PATH NOT FOUND
+5. name taken                         -> EXIST
+6. invalid name                       -> INVALID NAME
+7. no free slot, size > INT32_MAX     -> CANNOT CREATE FILE
+8. allocate_chain(ceil(size / cluster_size))  -> CANNOT CREATE FILE
+9. per cluster: read up to one cluster from the stream, zero the rest,
+   write the whole cluster            -> free_chain, CANNOT CREATE FILE
+10. write the directory entry (last)  -> free_chain, CANNOT CREATE FILE
+```
+
+- **`s2` is the full target path including the new name** (assignment:
+  "Příkazy pracují vždy s úplnou cílovou cestou včetně názvu výsledného
+  souboru"). `incp a.txt /docs` with an existing `/docs` gives `EXIST`,
+  it does not copy into `/docs`.
+- **The core never sees host paths.** The handler opens the host file and
+  passes an `std::istream` and its size. `FILE NOT FOUND` is decided
+  before the filesystem is touched, and the core can be tested with an
+  `std::istringstream`. `outcp` mirrors this with an `std::ostream`.
+  A host directory is rejected by `is_regular_file`, because opening a
+  directory as a stream does not fail on every system.
+- **Streaming, one cluster in memory.** Memory use does not depend on the
+  file size. A read error midway (the file shrank after its size was
+  taken) uses the same rollback as a disk write error: `free_chain`.
+- **Link last.** All checks run before the first write. `allocate_chain`
+  reserves the clusters in the FAT, then the data is written, then the
+  entry. Until the entry exists nothing references the clusters, so a
+  crash leaves at worst leaked clusters, never an entry pointing to
+  unwritten data.
+- **Zero-padded tail.** The last cluster is written whole. A file owns its
+  whole last cluster (internal fragmentation, ~half a cluster per file on
+  average), so whatever is left in the tail stays there; zeroing it keeps
+  old data of deleted files out of the new file.
+- **Empty file:** `size = 0` allocates nothing, `start_cluster = NO_CLUSTER`.
+- **Host read error midway gives `CANNOT CREATE FILE`**, not `I/O ERROR`,
+  which is reserved for the disk file.
+
+Tested cases: 5000 B (2 clusters, zero tail), exactly 4096 B (1 cluster),
+empty file, missing source, a directory as source, existing name, an
+existing directory as target, missing parent, trailing '/', invalid name,
+a file larger than the free space (rejected, no clusters leaked).
+
+The end of a file is given by `size`, not by a terminator: data may
+contain any byte, including 0, and the zero padding after `size` is never
+part of the file. Readers (`cat`, `outcp`) must stop after `size` bytes.
+
+OS perspective: `cp` from the host into a mounted FAT volume does the
+same in the kernel: `open(O_CREAT)` creates the entry, `write` allocates
+clusters as data arrives. Real FAT links the entry first and updates its
+size at the end; a crash there leaves "lost clusters" or a truncated file,
+which `fsck.fat` / `chkdsk` repairs.
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)

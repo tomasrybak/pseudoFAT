@@ -1,0 +1,81 @@
+#include "filesystem.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+#include "fs/directory.hpp"
+#include "fs/name.hpp"
+
+/*
+ * All checks run before the first write, so a rejected call changes
+ * nothing. Writes go clusters (FAT) -> data -> entry: until the entry is
+ * written nothing references the clusters, so a crash leaves at worst
+ * leaked clusters, never an entry pointing to unwritten data.
+ */
+Result FileSystem::create_file(std::string_view path, std::istream& source,
+                               int64_t size) {
+    PathTarget target;
+    const Result resolved = resolve_parent(path, target);
+    if (resolved != Result::Ok) {
+        return resolved;
+    }
+    // A trailing '/' asks for a directory; a file cannot satisfy it.
+    if (target.must_be_dir) {
+        return Result::PathNotFound;
+    }
+
+    const std::optional<std::vector<DirectoryItem>> items = read_dir(target.parent);
+    if (!items) {
+        return Result::IoError;
+    }
+    if (find_entry(*items, target.name)) {
+        return Result::Exist;
+    }
+    if (!is_valid_name(target.name)) {
+        return Result::InvalidName;
+    }
+    const std::optional<std::size_t> slot = find_free_slot(*items);
+    if (!slot) {
+        return Result::CannotCreateFile;
+    }
+    // DirectoryItem::size is int32_t.
+    if (size < 0 || size > INT32_MAX) {
+        return Result::CannotCreateFile;
+    }
+
+    const std::size_t count =
+        static_cast<std::size_t>((size + desc_.cluster_size - 1) / desc_.cluster_size);
+    const std::optional<std::vector<int32_t>> clusters = allocate_chain(count);
+    if (!clusters) {
+        return Result::CannotCreateFile;
+    }
+
+    std::vector<char> buffer(desc_.cluster_size);
+    int64_t remaining = size;
+    for (int32_t cluster : *clusters) {
+        const int64_t chunk = std::min<int64_t>(remaining, desc_.cluster_size);
+        // The buffer is reused: without this the tail of the last cluster
+        // would hold bytes of the previous one.
+        std::fill(buffer.begin() + chunk, buffer.end(), 0);
+        source.read(buffer.data(), chunk);
+        // A short read (the host file shrank) is handled like a write error.
+        if (!source
+            || !write_bytes(cluster_offset(cluster), buffer.data(),
+                            static_cast<int64_t>(buffer.size()))) {
+            free_chain(*clusters);
+            return Result::CannotCreateFile;
+        }
+        remaining -= chunk;
+    }
+
+    DirectoryItem item{};
+    std::memcpy(item.name, target.name.data(), target.name.size());
+    item.size = static_cast<int32_t>(size);
+    item.start_cluster = clusters->empty() ? NO_CLUSTER : clusters->front();
+    item.is_file = 1;
+    if (!write_dir_item(target.parent, *slot, item)) {
+        free_chain(*clusters);
+        return Result::CannotCreateFile;
+    }
+    return Result::Ok;
+}

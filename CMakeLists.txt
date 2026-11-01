@@ -10,6 +10,7 @@ add_library(zos_core STATIC
         src/fs/fs_storage.cpp
         src/fs/fs_paths.cpp
         src/fs/fs_dir_ops.cpp
+        src/fs/fs_file_ops.cpp
         src/fs/directory.cpp
         src/fs/name.cpp
 )
@@ -24,6 +25,7 @@ add_executable(zos_fs
         src/shell/shell.cpp
         src/commands/system_commands.cpp
         src/commands/dir_commands.cpp
+        src/commands/file_commands.cpp
 )
 target_link_libraries(zos_fs PRIVATE zos_core)
 target_compile_options(zos_fs PRIVATE -Wall -Wextra -Wpedantic)

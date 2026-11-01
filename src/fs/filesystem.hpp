@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <istream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -91,6 +92,23 @@ public:
      *         IoError if a directory cannot be read
      */
     Result cd(std::string_view path);
+
+    /**
+     * Creates a file and fills it with `size` bytes read from `source`.
+     * On any failure nothing is created: allocated clusters are freed again.
+     *
+     * @param path   absolute or relative path of the new file, including
+     *               its name
+     * @param source stream that delivers at least `size` bytes
+     * @param size   file size in bytes
+     * @return Ok; PathNotFound if the parent does not exist or the path ends
+     *         with '/'; Exist if the name is taken (also for "." and "..");
+     *         InvalidName for an invalid name; CannotCreateFile for a full
+     *         directory, a full disk, a size over INT32_MAX, a short read
+     *         from `source` or a failed write; IoError if the parent cannot
+     *         be read
+     */
+    Result create_file(std::string_view path, std::istream& source, int64_t size);
 
     /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for

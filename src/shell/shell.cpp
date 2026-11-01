@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "commands/dir_commands.hpp"
+#include "commands/file_commands.hpp"
 #include "commands/system_commands.hpp"
 #include "fs/filesystem.hpp"
 #include "shell/tokenizer.hpp"
@@ -29,6 +30,7 @@ Shell::Shell(FileSystem& fs)
           {"ls",     {cmd_ls,      0,  1,  true}},
           {"cd",     {cmd_cd,      1,  1,  true}},
           {"pwd",    {cmd_pwd,     0,  0,  true}},
+          {"incp",   {cmd_incp,    2,  2,  true}},
       } {}
 
 void Shell::run(std::istream& in, bool interactive) {
