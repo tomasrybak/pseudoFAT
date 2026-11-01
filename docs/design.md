@@ -26,6 +26,10 @@ zos_fs <disk_file>
 Keeping the core free of I/O to the console means it can be tested on its
 own and all user-facing messages are defined in one place.
 
+Build: `src/fs/` is the static library `zos_core`, linked by the shell
+(`zos_fs`), so another program (e.g. a test driver) can use the core
+without the shell.
+
 Comments (always multiline blocks above declarations):
 
 - **Headers** document every declaration once, in Doxygen style: a summary
