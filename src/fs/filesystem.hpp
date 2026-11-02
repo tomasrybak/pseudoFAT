@@ -46,8 +46,9 @@ public:
      * The result has only the root directory with `.` and `..`.
      *
      * @param size total size of the disk file in bytes
-     * @return Ok, or CannotCreateFile if `size` is out of range or the
-     *         file cannot be written; the disk is then unformatted
+     * @return Ok;
+     *         CannotCreateFile if `size` is out of range or the file cannot
+     *             be written; the disk is then unformatted
      */
     Result format(int64_t size);
 
@@ -55,11 +56,13 @@ public:
      * Creates an empty directory with `.` and `..`.
      *
      * @param path absolute or relative path of the new directory
-     * @return Ok; PathNotFound if the parent does not exist; Exist if the
-     *         name is taken (also for "/", "." and ".."); InvalidName
-     *         for an invalid name; CannotCreateFile for a full directory,
-     *         a full disk or a failed write; IoError if the parent cannot
-     *         be read
+     * @return Ok;
+     *         PathNotFound if the parent does not exist;
+     *         Exist if the name is taken (also for "/", "." and "..");
+     *         InvalidName for an invalid name;
+     *         CannotCreateFile for a full directory, a full disk or a
+     *             failed write;
+     *         IoError if the parent cannot be read
      */
     Result mkdir(std::string_view path);
 
@@ -67,10 +70,12 @@ public:
      * Removes an empty directory.
      *
      * @param path absolute or relative path of the directory to remove
-     * @return Ok; PathNotFound if the directory does not exist; NotEmpty
-     *         if the directory is not empty; IoError if the directory cannot
-     *         be read or the parent cannot be written; InvalidArgument if the
-     *         path is "/" or "." or ".."
+     * @return Ok;
+     *         PathNotFound if the directory does not exist;
+     *         NotEmpty if the directory is not empty;
+     *         IoError if the directory cannot be read or the parent cannot
+     *             be written;
+     *         InvalidArgument if the path is "/" or "." or ".."
      */
     Result rmdir(std::string_view path);
 
@@ -79,8 +84,9 @@ public:
      *
      * @param path  absolute or relative path of the directory
      * @param items receives the used items; cleared first
-     * @return Ok; PathNotFound if the directory does not exist or is a
-     *         file; IoError if a directory cannot be read
+     * @return Ok;
+     *         PathNotFound if the directory does not exist or is a file;
+     *         IoError if a directory cannot be read
      */
     Result ls(std::string_view path, std::vector<DirectoryItem>& items);
 
@@ -88,7 +94,8 @@ public:
      * Changes the current working directory.
      *
      * @param path absolute or relative path of the new current directory
-     * @return Ok; PathNotFound if the directory does not exist or is a file;
+     * @return Ok;
+     *         PathNotFound if the directory does not exist or is a file;
      *         IoError if a directory cannot be read
      */
     Result cd(std::string_view path);
@@ -101,12 +108,15 @@ public:
      *               its name
      * @param source stream that delivers at least `size` bytes
      * @param size   file size in bytes
-     * @return Ok; PathNotFound if the parent does not exist or the path ends
-     *         with '/'; Exist if the name is taken (also for "." and "..");
-     *         InvalidName for an invalid name; CannotCreateFile for a full
-     *         directory, a full disk, a size over INT32_MAX, a short read
-     *         from `source` or a failed write; IoError if the parent cannot
-     *         be read
+     * @return Ok;
+     *         PathNotFound if the parent does not exist or the path ends
+     *             with '/';
+     *         Exist if the name is taken (also for "." and "..");
+     *         InvalidName for an invalid name;
+     *         CannotCreateFile for a full directory, a full disk, a size
+     *             over INT32_MAX, a short read from `source` or a failed
+     *             write;
+     *         IoError if the parent cannot be read
      */
     Result create_file(std::string_view path, std::istream& source, int64_t size);
 
@@ -293,7 +303,8 @@ private:
      * @param start      directory to start in
      * @param components names to follow
      * @param cluster    receives the directory reached
-     * @return Ok; PathNotFound if a component is missing or is a file;
+     * @return Ok;
+     *         PathNotFound if a component is missing or is a file;
      *         IoError if a directory cannot be read
      */
     Result walk(int32_t start, const std::vector<std::string_view>& components,

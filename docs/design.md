@@ -35,6 +35,15 @@ Comments (always multiline blocks above declarations):
 - **Headers** document every declaration once, in Doxygen style: a summary
   sentence, then `@param` / `@return`. Fields, enum values and constants
   use a short trailing `//`.
+- **`@return` with several result codes** lists one code per line, each
+  with its condition; a wrapped condition is indented four more spaces:
+  ```
+   * @return Ok;
+   *         PathNotFound if the parent does not exist;
+   *         CannotCreateFile for a full directory, a full disk or a
+   *             failed write
+  ```
+  A single outcome (`false on an I/O error`) stays on one line.
 - **`.cpp`, anonymous-namespace helpers** have no header, so their
   `/** */` contract lives next to the definition.
 - **`.cpp`, definitions of declared functions** repeat nothing from the
