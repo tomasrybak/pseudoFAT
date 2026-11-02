@@ -111,6 +111,19 @@ public:
     Result create_file(std::string_view path, std::istream& source, int64_t size);
 
     /**
+     * Writes the content of a file to `dest`.
+     *
+     * @param path absolute or relative path of the file
+     * @param dest stream that receives exactly `size` bytes of the file
+     * @return Ok;
+     *         FileNotFound if the file or its parent does not exist, or the
+     *             path names a directory;
+     *         IoError if the chain is corrupted or does not match the size,
+     *             a cluster cannot be read, or writing to `dest` fails
+     */
+    Result read_file(std::string_view path, std::ostream& dest);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */

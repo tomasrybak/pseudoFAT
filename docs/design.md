@@ -380,7 +380,7 @@ parses paths itself:
 | Function         | Result                                         | Used by                         |
 |------------------|------------------------------------------------|---------------------------------|
 | `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`, target dir of `cp`  |
-| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `rm`, `incp`  |
+| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `rm`, `incp`, `outcp` |
 
 `resolve_parent` exists because the last name of `mkdir /a/new` must not
 exist yet. It does not decide whether the name must exist: `mkdir` wants it
@@ -652,6 +652,68 @@ same in the kernel: `open(O_CREAT)` creates the entry, `write` allocates
 clusters as data arrives. Real FAT links the entry first and updates its
 size at the end; a crash there leaves "lost clusters" or a truncated file,
 which `fsck.fat` / `chkdsk` repairs.
+
+### 4.10 `outcp`
+
+`FileSystem::read_file(path, dest)` in `fs/fs_file_ops.cpp`, handler
+`cmd_outcp` in `commands/file_commands`.
+
+```
+handler:
+1. open "<target>.tmp" for writing (binary) -> PATH NOT FOUND
+read_file:
+2. resolve_parent(path)               -> I/O ERROR passes through,
+                                         anything else FILE NOT FOUND
+3. path ends with '/', name missing,
+   name is a directory                -> FILE NOT FOUND
+4. read_chain(start_cluster)          -> I/O ERROR (invalid / cycle)
+5. size < 0 or chain length != ceil(size / cluster_size) -> I/O ERROR
+6. per cluster: read the whole cluster, write min(remaining, cluster)
+   bytes to the stream                -> I/O ERROR
+handler:
+7. close the stream; a failed close   -> I/O ERROR
+8. rename "<target>.tmp" -> target    -> I/O ERROR
+9. any result other than OK           -> remove "<target>.tmp"
+```
+
+- **Error codes follow the assignment:** only `FILE NOT FOUND` (no
+  source) and `PATH NOT FOUND` (no target path). A missing parent of the
+  source is still "no source", so `read_file` maps `PATH NOT FOUND` from
+  the resolver to `FILE NOT FOUND`. `PATH NOT FOUND` belongs to the host
+  target and is decided by the handler.
+- **Read-only on our disk.** `outcp` allocates and writes nothing in the
+  filesystem, so it cannot run out of space and needs no rollback there.
+- **Corruption is caught before the first byte.** `read_chain` returns the
+  whole chain up front; together with the length check against `size`, a
+  broken chain fails before anything is written. A chain that is too long
+  is corruption too (wrong size or a lost tail), not something to skip.
+- **Write to a temp file, then rename.** The core takes an
+  `std::ostream`, never a host path, so the handler must open a host file
+  before the core knows whether the source exists. Writing straight to
+  the target would truncate an existing file on open and lose it on any
+  failure. Instead the data goes to `<target>.tmp`, which replaces the
+  target by `rename` only after everything succeeded; on failure only the
+  temp file is removed. `rename` is atomic within one filesystem (POSIX),
+  so the target is always either the whole old file or the whole new
+  one. This differs from Unix `cp`, which opens the source first and
+  then overwrites the target in place (same inode, keeps hard links and
+  permissions, but leaves a partial file on a midway failure). Rejected:
+  a separate lookup before opening (`cp`-like, needs a second public core
+  function and still loses data midway) and deleting the target on
+  failure (destroys an existing file when the source is missing).
+- **`close()` is checked.** `std::ofstream` is buffered: the last bytes
+  reach the host disk only on `close()`, so a full host disk may show up
+  only there.
+
+Tested cases (manual, via the shell): 10000 B random data and an empty
+file round-trip byte-identical through `incp` + `outcp`; missing source,
+a directory as source and a missing source parent give `FILE NOT FOUND`,
+leave an existing target unchanged and no `.tmp` behind; a missing host directory gives `PATH NOT FOUND`.
+
+OS perspective: copying out of a mounted volume is `read` on the source
+plus `write` on the target; the kernel follows the FAT chain cluster by
+cluster and stops at the size stored in the directory entry, the same as
+`read_file`.
 
 ## 5. Shell
 

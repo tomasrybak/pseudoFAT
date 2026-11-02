@@ -79,3 +79,56 @@ Result FileSystem::create_file(std::string_view path, std::istream& source,
     }
     return Result::Ok;
 }
+
+/*
+ * Read-only on the disk, so nothing needs undoing on failure. The chain is
+ * validated before the first byte goes out; one cluster in memory, so the
+ * file size does not matter.
+ */
+Result FileSystem::read_file(std::string_view path, std::ostream& dest) {
+    PathTarget target;
+    const Result resolved = resolve_parent(path, target);
+    if (resolved == Result::IoError) {
+        return Result::IoError;
+    }
+    // The assignment has only FILE NOT FOUND for the source, so a missing
+    // parent or a trailing '/' (asks for a directory) count as no source.
+    if (resolved != Result::Ok || target.must_be_dir) {
+        return Result::FileNotFound;
+    }
+
+    const std::optional<std::vector<DirectoryItem>> items = read_dir(target.parent);
+    if (!items) {
+        return Result::IoError;
+    }
+    const std::optional<std::size_t> slot = find_entry(*items, target.name);
+    if (!slot || !(*items)[*slot].is_file) {
+        return Result::FileNotFound;
+    }
+    const DirectoryItem& item = (*items)[*slot];
+
+    const std::optional<std::vector<int32_t>> clusters = read_chain(item.start_cluster);
+    if (!clusters || item.size < 0) {
+        return Result::IoError;
+    }
+    // A chain longer than the size needs is corruption too, not just a short one.
+    const int64_t needed =
+        (int64_t{item.size} + desc_.cluster_size - 1) / desc_.cluster_size;
+    if (static_cast<int64_t>(clusters->size()) != needed) {
+        return Result::IoError;
+    }
+
+    std::vector<char> buffer(desc_.cluster_size);
+    int64_t remaining = item.size;
+    for (int32_t cluster : *clusters) {
+        const int64_t chunk = std::min<int64_t>(remaining, desc_.cluster_size);
+        // The tail of the last cluster after `size` is padding, not content.
+        if (!read_bytes(cluster_offset(cluster), buffer.data(),
+                        static_cast<int64_t>(buffer.size()))
+            || !dest.write(buffer.data(), chunk)) {
+            return Result::IoError;
+        }
+        remaining -= chunk;
+    }
+    return Result::Ok;
+}

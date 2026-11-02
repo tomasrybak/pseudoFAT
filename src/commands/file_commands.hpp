@@ -7,3 +7,9 @@
  * e.g. "incp /home/user/file.txt /docs/new.txt".
  */
 void cmd_incp(Context& ctx, const Args& args);
+
+/**
+ * outcp <path> <host_path>: copies a file from the filesystem to the host,
+ * e.g. "outcp /docs/new.txt /home/user/file.txt".
+ */
+void cmd_outcp(Context& ctx, const Args& args);
