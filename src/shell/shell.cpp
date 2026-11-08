@@ -32,6 +32,7 @@ Shell::Shell(FileSystem& fs)
           {"pwd",    {cmd_pwd,     0,  0,  true}},
           {"incp",   {cmd_incp,    2,  2,  true}},
           {"outcp",  {cmd_outcp,   2,  2,  true}},
+          {"cat",    {cmd_cat,     1,  1,  true}},
       } {}
 
 void Shell::run(std::istream& in, bool interactive) {

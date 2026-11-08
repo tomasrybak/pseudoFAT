@@ -13,3 +13,8 @@ void cmd_incp(Context& ctx, const Args& args);
  * e.g. "outcp /docs/new.txt /home/user/file.txt".
  */
 void cmd_outcp(Context& ctx, const Args& args);
+
+/**
+ * cat <path>: prints the contents of a file, e.g. "cat /docs/new.txt".
+ */
+void cmd_cat(Context& ctx, const Args& args);

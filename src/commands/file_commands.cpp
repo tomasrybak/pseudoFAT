@@ -66,3 +66,12 @@ void cmd_outcp(Context& ctx, const Args& args) {
     }
     std::cout << to_message(result) << "\n";
 }
+
+void cmd_cat(Context& ctx, const Args& args) {
+    Result result = ctx.fs.read_file(args[0], std::cout);
+    if (result == Result::Ok) {
+        std::cout << "\n";
+    } else {
+        std::cout << to_message(result) << "\n";
+    }
+}

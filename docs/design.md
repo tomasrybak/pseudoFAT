@@ -724,6 +724,38 @@ plus `write` on the target; the kernel follows the FAT chain cluster by
 cluster and stops at the size stored in the directory entry, the same as
 `read_file`.
 
+### 4.11 `cat`
+
+Handler `cmd_cat` in `commands/file_commands`; the core work is
+`read_file` (§4.10) with `std::cout` as the stream.
+
+```
+1. read_file(path, std::cout)         -> FILE NOT FOUND / I/O ERROR (§4.10)
+2. OK: print "\n" after the content; no "OK" line
+3. otherwise: print the error message
+```
+
+- **The content is the success output.** The assignment lists only the
+  content and `FILE NOT FOUND` as results, like `ls` and `pwd`, which also
+  print data instead of `OK`. The trailing newline keeps the next prompt
+  on its own line when the file does not end with one.
+- **Streamed, not buffered.** The content goes straight to stdout in
+  cluster-sized chunks, so memory stays constant regardless of file size.
+  Buffering the whole file first would make the output all-or-nothing, at
+  the cost of holding the file in RAM. It is not needed: `read_file`
+  validates the chain and its length before the first byte, so every
+  detectable corruption prints nothing but `I/O ERROR`. This is the same
+  model as Unix `cat` (`read`/`write` loop with a fixed buffer).
+- **Known limitation:** a host read error in the middle of the file leaves
+  the content already printed, and `I/O ERROR` follows on the same line.
+  Unix `cat` reports the same case on stderr; the assignment has a single
+  output stream. The temp-file trick of `outcp` does not apply, because a
+  terminal cannot be rolled back.
+
+Tested cases (manual, via the shell): content without a trailing newline,
+an empty file (empty line), a missing file, a directory and a path with a
+trailing `/` (all `FILE NOT FOUND`).
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)
