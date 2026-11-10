@@ -62,3 +62,26 @@ Result FileSystem::resolve_parent(std::string_view path, PathTarget& target) {
     target.must_be_dir = path.ends_with('/');
     return Result::Ok;
 }
+
+Result FileSystem::lookup(std::string_view path, DirectoryItem& item) {
+    PathTarget target;
+    const Result resolved = resolve_parent(path, target);
+    if (resolved != Result::Ok) {
+        return resolved;
+    }
+
+    const std::optional<std::vector<DirectoryItem>> items = read_dir(target.parent);
+    if (!items) {
+        return Result::IoError;
+    }
+    const std::optional<std::size_t> slot = find_entry(*items, target.name);
+    if (!slot) {
+        return Result::PathNotFound;
+    }
+    // As on Linux: "a.txt/" asks for a directory, so a file does not match.
+    if (target.must_be_dir && (*items)[*slot].is_file) {
+        return Result::PathNotFound;
+    }
+    item = (*items)[*slot];
+    return Result::Ok;
+}

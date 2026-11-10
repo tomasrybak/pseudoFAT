@@ -330,6 +330,19 @@ private:
      */
     Result resolve_parent(std::string_view path, PathTarget& target);
 
+    /**
+     * Finds the existing item a path names, file or directory. The caller
+     * decides which type it accepts and how to report a missing item.
+     *
+     * @param path absolute or relative path of the item
+     * @param item receives the item's directory entry; set only on Ok
+     * @return Ok;
+     *         PathNotFound if the parent or the item does not exist, or the
+     *             path ends with '/' and names a file;
+     *         IoError if a directory cannot be read
+     */
+    Result lookup(std::string_view path, DirectoryItem& item);
+
     std::string          disk_path_;   // path of the disk file on the host
     std::fstream         disk_;        // open disk file (binary, read + write)
     Description          desc_{};      // superblock, copy of the on-disk one

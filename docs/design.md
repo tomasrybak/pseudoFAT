@@ -379,22 +379,28 @@ that case.
 
 ```
 public operations     mkdir, cd, ls, ...
-paths                 resolve_dir, resolve_parent -> walk
+paths                 resolve_dir, lookup -> resolve_parent -> walk
 directories           read_dir, ...
 ```
 
-Every command that takes a path uses the same two functions, so no command
+Every command that takes a path uses one of these functions, so no command
 parses paths itself:
 
 | Function         | Result                                         | Used by                         |
 |------------------|------------------------------------------------|---------------------------------|
 | `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`, target dir of `cp`  |
-| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `rm`, `incp`, `outcp` |
+| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `rm`, `incp`, `lookup` |
+| `lookup`         | the existing item the whole path names (file or directory) | `outcp`, `cat`, `info` |
 
 `resolve_parent` exists because the last name of `mkdir /a/new` must not
 exist yet. It does not decide whether the name must exist: `mkdir` wants it
 absent, `rmdir` present. That decision belongs to the command, which keeps
 the resolver reusable.
+
+`lookup` is `resolve_parent` plus finding the last name, for commands that
+need an existing item of either type. It returns `PATH NOT FOUND` both for a
+missing parent and a missing name; the caller maps it (`read_file` to
+`FILE NOT FOUND`) and checks the item type itself.
 
 Algorithm (`walk`): start in the root for a path starting with `/`, in the
 current directory otherwise; for each component read the directory, find
@@ -408,7 +414,8 @@ Rules, chosen to match Linux:
 - Empty components are skipped: `a//b` = `a/b`, `docs/` = `docs`.
 - A trailing `/` means the item must be a directory (`cat a.txt/` fails on
   Linux with "Not a directory"); `resolve_parent` reports it as
-  `must_be_dir` and the command checks it.
+  `must_be_dir` and the command checks it; `lookup` checks it itself
+  (a file behind a trailing `/` is not found).
 - `/` has no last name and is treated as `/.`, so `mkdir /` gives `EXIST`
   as on Linux, with no special case in the command.
 - `..` in the root stays in the root (the root's `..` points to itself).
@@ -671,10 +678,11 @@ which `fsck.fat` / `chkdsk` repairs.
 handler:
 1. open "<target>.tmp" for writing (binary) -> PATH NOT FOUND
 read_file:
-2. resolve_parent(path)               -> I/O ERROR passes through,
+2. lookup(path)                       -> I/O ERROR passes through,
                                          anything else FILE NOT FOUND
-3. path ends with '/', name missing,
-   name is a directory                -> FILE NOT FOUND
+                                         (missing parent or name, file
+                                         with a trailing '/')
+3. name is a directory                -> FILE NOT FOUND
 4. read_chain(start_cluster)          -> I/O ERROR (invalid / cycle)
 5. size < 0 or chain length != ceil(size / cluster_size) -> I/O ERROR
 6. per cluster: read the whole cluster, write min(remaining, cluster)
@@ -688,7 +696,7 @@ handler:
 - **Error codes follow the assignment:** only `FILE NOT FOUND` (no
   source) and `PATH NOT FOUND` (no target path). A missing parent of the
   source is still "no source", so `read_file` maps `PATH NOT FOUND` from
-  the resolver to `FILE NOT FOUND`. `PATH NOT FOUND` belongs to the host
+  `lookup` to `FILE NOT FOUND`. `PATH NOT FOUND` belongs to the host
   target and is decided by the handler.
 - **Read-only on our disk.** `outcp` allocates and writes nothing in the
   filesystem, so it cannot run out of space and needs no rollback there.
