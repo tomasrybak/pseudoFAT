@@ -134,6 +134,22 @@ public:
     Result read_file(std::string_view path, std::ostream& dest);
 
     /**
+     * Gets the directory entry of a file or directory and its cluster chain
+     * as recorded in the FAT.
+     *
+     * @param path     absolute or relative path of the file or directory
+     * @param item     receives the directory entry; set only on Ok
+     * @param clusters receives the chain in order; empty for an empty file
+     *                 and on failure
+     * @return Ok;
+     *         FileNotFound if the item or its parent does not exist;
+     *         IoError if a directory cannot be read or the chain is
+     *             corrupted
+     */
+    Result info(std::string_view path, DirectoryItem& item,
+                std::vector<int32_t>& clusters);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */

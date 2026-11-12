@@ -18,3 +18,9 @@ void cmd_outcp(Context& ctx, const Args& args);
  * cat <path>: prints the contents of a file, e.g. "cat /docs/new.txt".
  */
 void cmd_cat(Context& ctx, const Args& args);
+
+/**
+ * info <path>: prints the type, size and clusters of a file or directory,
+ * e.g. "info /docs/new.txt".
+ */
+void cmd_info(Context& ctx, const Args& args);

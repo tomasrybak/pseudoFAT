@@ -75,3 +75,31 @@ void cmd_cat(Context& ctx, const Args& args) {
         std::cout << to_message(result) << "\n";
     }
 }
+
+void cmd_info(Context& ctx, const Args& args) {
+    DirectoryItem item{};
+    std::vector<int32_t> clusters;
+    const Result result = ctx.fs.info(args[0], item, clusters);
+    if (result != Result::Ok) {
+        std::cout << to_message(result) << "\n";
+        return;
+    }
+
+    if (item.is_file) {
+        std::cout << args[0] << " - file - size: " << item.size
+                  << " B - clusters: ";
+    } else {
+        std::cout << args[0] << " - dir - cluster: ";
+    }
+
+    if (clusters.empty()) {
+        std::cout << "none";
+    }
+    for (std::size_t i = 0; i < clusters.size(); ++i) {
+        if (i > 0) {
+            std::cout << ',';
+        }
+        std::cout << clusters[i];
+    }
+    std::cout << "\n";
+}

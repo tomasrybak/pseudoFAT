@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 #include "fs/directory.hpp"
 #include "fs/name.hpp"
@@ -120,5 +121,30 @@ Result FileSystem::read_file(std::string_view path, std::ostream& dest) {
         }
         remaining -= chunk;
     }
+    return Result::Ok;
+}
+
+/*
+ * A diagnostic, so it shows the FAT as it is: unlike read_file it does not
+ * check the chain length against the size. Only a chain that cannot be
+ * followed (invalid cluster, cycle) is an error.
+ */
+Result FileSystem::info(std::string_view path, DirectoryItem& item,
+                        std::vector<int32_t>& clusters) {
+    clusters.clear();
+
+    const Result found = lookup(path, item);
+    if (found == Result::IoError) {
+        return Result::IoError;
+    }
+    if (found != Result::Ok) {
+        return Result::FileNotFound;
+    }
+
+    std::optional<std::vector<int32_t>> chain = read_chain(item.start_cluster);
+    if (!chain) {
+        return Result::IoError;
+    }
+    clusters = std::move(*chain);
     return Result::Ok;
 }

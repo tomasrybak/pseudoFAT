@@ -764,6 +764,40 @@ Tested cases (manual, via the shell): content without a trailing newline,
 an empty file (empty line), a missing file, a directory and a path with a
 trailing `/` (all `FILE NOT FOUND`).
 
+### 4.12 `info`
+
+`FileSystem::info(path, item, clusters)` in `fs/fs_file_ops.cpp`, handler
+`cmd_info` in `commands/file_commands`.
+
+```
+info:
+1. lookup(path)                       -> I/O ERROR passes through,
+                                         anything else FILE NOT FOUND
+2. read_chain(start_cluster)          -> I/O ERROR (invalid / cycle)
+handler:
+3. file: "<path> - file - size: N B - clusters: 2,3,4" ("none" if empty)
+   dir:  "<path> - dir - cluster: 12"
+```
+
+- **Data in the core, text in the handler.** `info` returns the directory
+  entry and the chain, like `ls` returns items; the output format lives
+  only in the handler. Exposing `read_chain` instead would leak
+  `start_cluster` and `NO_CLUSTER` into the shell.
+- **The FAT as it is.** The assignment grades that the output "matches the
+  real state of the FAT", so both files and directories go through
+  `read_chain`, not just `start_cluster`. Unlike `read_file`, `info` does
+  not check the chain length against the size: it is a diagnostic tool and
+  shows a mismatch instead of hiding it. Only a chain that cannot be
+  followed is an error, as nothing truthful can be printed.
+- **The typed path is printed**, not the stored name, so `info /` shows
+  `/` and not the root's `.` entry.
+- **One argument, one line.** `a1/s1` in the assignment means "a1 or s1";
+  the two sample lines are the two possible outcomes.
+
+Tested cases (manual, via the shell): a multi-cluster file, a one-cluster
+file, an empty file (`clusters: none`), a directory, `/`, a missing path
+and a file with a trailing `/` (both `FILE NOT FOUND`).
+
 ## 5. Shell
 
 ### 5.1 Size argument (`shell/size_parser`)
@@ -851,8 +885,8 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, rmdir, ls, cd, pwd). A new file must be added to
-   `CMakeLists.txt`.
+   (mkdir, rmdir, ls, cd, pwd), `file_commands` (incp, outcp, cat, info).
+   A new file must be added to `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.
 
