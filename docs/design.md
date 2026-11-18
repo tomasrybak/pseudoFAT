@@ -400,7 +400,12 @@ the resolver reusable.
 `lookup` is `resolve_parent` plus finding the last name, for commands that
 need an existing item of either type. It returns `PATH NOT FOUND` both for a
 missing parent and a missing name; the caller maps it (`read_file` to
-`FILE NOT FOUND`) and checks the item type itself.
+`FILE NOT FOUND`) and checks the item type itself. Besides the entry it
+returns where the entry lives (`Location`: parent directory cluster and
+slot), so a command that changes the entry, such as `rm`, writes that slot
+directly instead of searching the directory again. The slot stays valid
+because nothing else changes the directory between the lookup and the
+write (single-threaded shell).
 
 Algorithm (`walk`): start in the root for a path starting with `/`, in the
 current directory otherwise; for each component read the directory, find

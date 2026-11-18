@@ -307,6 +307,16 @@ private:
     };
 
     /**
+     * Where lookup() found an existing item, so a caller can rewrite its
+     * slot directly.
+     */
+    struct Location {
+        int32_t       parent = ROOT_CLUSTER; // directory holding the item
+        std::size_t   slot   = 0;            // index of the item in the directory
+        DirectoryItem item{};                // item's directory entry
+    };
+
+    /**
      * @param path absolute or relative path
      * @return root for an absolute path, the current directory otherwise
      */
@@ -351,13 +361,14 @@ private:
      * decides which type it accepts and how to report a missing item.
      *
      * @param path absolute or relative path of the item
-     * @param item receives the item's directory entry; set only on Ok
+     * @param location receives the parent directory, slot and entry; set
+     *                 only on Ok
      * @return Ok;
      *         PathNotFound if the parent or the item does not exist, or the
      *             path ends with '/' and names a file;
      *         IoError if a directory cannot be read
      */
-    Result lookup(std::string_view path, DirectoryItem& item);
+    Result lookup(std::string_view path, Location& location);
 
     std::string          disk_path_;   // path of the disk file on the host
     std::fstream         disk_;        // open disk file (binary, read + write)

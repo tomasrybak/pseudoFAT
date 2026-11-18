@@ -63,7 +63,7 @@ Result FileSystem::resolve_parent(std::string_view path, PathTarget& target) {
     return Result::Ok;
 }
 
-Result FileSystem::lookup(std::string_view path, DirectoryItem& item) {
+Result FileSystem::lookup(std::string_view path, Location& location) {
     PathTarget target;
     const Result resolved = resolve_parent(path, target);
     if (resolved != Result::Ok) {
@@ -82,6 +82,8 @@ Result FileSystem::lookup(std::string_view path, DirectoryItem& item) {
     if (target.must_be_dir && (*items)[*slot].is_file) {
         return Result::PathNotFound;
     }
-    item = (*items)[*slot];
+    location.parent = target.parent;
+    location.slot   = *slot;
+    location.item   = (*items)[*slot];
     return Result::Ok;
 }

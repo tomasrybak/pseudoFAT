@@ -87,11 +87,12 @@ Result FileSystem::create_file(std::string_view path, std::istream& source,
  * file size does not matter.
  */
 Result FileSystem::read_file(std::string_view path, std::ostream& dest) {
-    DirectoryItem item{};
-    const Result found = lookup(path, item);
+    Location location;
+    const Result found = lookup(path, location);
     if (found == Result::IoError) {
         return Result::IoError;
     }
+    const DirectoryItem& item = location.item;
     // The assignment has only FILE NOT FOUND for the source, so a missing
     // parent or a trailing '/' (asks for a directory) count as no source.
     if (found != Result::Ok || !item.is_file) {
@@ -133,13 +134,15 @@ Result FileSystem::info(std::string_view path, DirectoryItem& item,
                         std::vector<int32_t>& clusters) {
     clusters.clear();
 
-    const Result found = lookup(path, item);
+    Location location;
+    const Result found = lookup(path, location);
     if (found == Result::IoError) {
         return Result::IoError;
     }
     if (found != Result::Ok) {
         return Result::FileNotFound;
     }
+    item = location.item;
 
     std::optional<std::vector<int32_t>> chain = read_chain(item.start_cluster);
     if (!chain) {
