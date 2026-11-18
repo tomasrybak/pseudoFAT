@@ -103,3 +103,7 @@ void cmd_info(Context& ctx, const Args& args) {
     }
     std::cout << "\n";
 }
+
+void cmd_rm(Context& ctx, const Args& args) {
+    std::cout << to_message(ctx.fs.remove_file(args[0])) << "\n";
+}

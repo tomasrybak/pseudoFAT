@@ -389,8 +389,8 @@ parses paths itself:
 | Function         | Result                                         | Used by                         |
 |------------------|------------------------------------------------|---------------------------------|
 | `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`, target dir of `cp`  |
-| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `rm`, `incp`, `lookup` |
-| `lookup`         | the existing item the whole path names (file or directory) | `outcp`, `cat`, `info` |
+| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `incp`, `lookup` |
+| `lookup`         | the existing item the whole path names (file or directory) | `outcp`, `cat`, `info`, `rm` |
 
 `resolve_parent` exists because the last name of `mkdir /a/new` must not
 exist yet. It does not decide whether the name must exist: `mkdir` wants it
@@ -803,7 +803,39 @@ Tested cases (manual, via the shell): a multi-cluster file, a one-cluster
 file, an empty file (`clusters: none`), a directory, `/`, a missing path
 and a file with a trailing `/` (both `FILE NOT FOUND`).
 
-## 5. Shell
+### 4.13 `rm`
+
+`FileSystem::remove_file(path)` in `fs/fs_file_ops.cpp`, handler `cmd_rm`
+in `commands/file_commands`.
+
+```
+1. lookup(path)                       -> I/O ERROR passes through,
+                                         anything else FILE NOT FOUND
+2. not a file                         -> FILE NOT FOUND
+3. read_chain(start_cluster)          (FAT in RAM, no disk access)
+4. clear the entry (parent, slot)     -> I/O ERROR
+5. chain from 3 invalid               -> I/O ERROR (clusters leak)
+6. free_chain                         -> I/O ERROR
+```
+
+- **Unlink before freeing**, as in `rmdir`: a crash between the two
+  writes only leaks clusters. The reverse order would leave an entry
+  pointing to free clusters that the next `incp` gives a second owner.
+- **A corrupt chain still removes the name.** The user asked for the name
+  to go, and the entry can be cleared safely. The clusters cannot: a
+  cross-linked chain may run into another file, so following it would
+  free part of a healthy file. They are leaked and `I/O ERROR` reports
+  the corruption. A consistency check (like FAT's lost clusters in
+  `chkdsk`) could reclaim them later.
+- **The slot from `lookup`** is written directly with a zeroed item, no
+  second search by name.
+- **An empty file** owns no cluster: `read_chain(NO_CLUSTER)` is an empty
+  chain and there is nothing to free.
+
+OS perspective: Linux `rm` calls `unlink(2)`, which removes the directory
+entry; the inode and its blocks are freed when the link count drops to 0
+and no process has the file open. Without inodes or hard links our entry
+is the file, so the chain is freed right away.
 
 ### 5.1 Size argument (`shell/size_parser`)
 

@@ -150,6 +150,20 @@ public:
                 std::vector<int32_t>& clusters);
 
     /**
+     * Removes a file from the filesystem.
+     *
+     * @param path absolute or relative path of the file to remove
+     * @return Ok;
+     *         FileNotFound if the file or its parent does not exist, or the
+     *             path names a directory;
+     *         IoError if a directory cannot be read, the entry cannot be
+     *             cleared or the FAT cannot be written; also if the chain
+     *             is corrupted, but then the entry is already removed and
+     *             only its clusters leak
+     */
+    Result remove_file(std::string_view path);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */

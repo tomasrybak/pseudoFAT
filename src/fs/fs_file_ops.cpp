@@ -151,3 +151,35 @@ Result FileSystem::info(std::string_view path, DirectoryItem& item,
     clusters = std::move(*chain);
     return Result::Ok;
 }
+
+/*
+ * Clears the entry before freeing the chain: a crash in between only leaks
+ * clusters, while the reverse order leaves an entry pointing to free
+ * clusters that the next file would take. A corrupt chain is not followed
+ * (it may run into another file's clusters), so its clusters leak, but the
+ * entry is still removed.
+ */
+Result FileSystem::remove_file(std::string_view path) {
+    Location location;
+    const Result found = lookup(path, location);
+    if (found == Result::IoError) {
+        return Result::IoError;
+    }
+    if (found != Result::Ok || !location.item.is_file) {
+        return Result::FileNotFound;
+    }
+
+    const std::optional<std::vector<int32_t>> clusters =
+        read_chain(location.item.start_cluster);
+
+    if (!write_dir_item(location.parent, location.slot, DirectoryItem{})) {
+        return Result::IoError;
+    }
+    if (!clusters) {
+        return Result::IoError;
+    }
+    if (!free_chain(*clusters)) {
+        return Result::IoError;
+    }
+    return Result::Ok;
+}

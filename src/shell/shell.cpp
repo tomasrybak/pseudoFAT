@@ -34,6 +34,7 @@ Shell::Shell(FileSystem& fs)
           {"outcp",  {cmd_outcp,   2,  2,  true}},
           {"cat",    {cmd_cat,     1,  1,  true}},
           {"info",   {cmd_info,    1,  1,  true}},
+          {"rm",     {cmd_rm,      1,  1,  true}},
       } {}
 
 void Shell::run(std::istream& in, bool interactive) {

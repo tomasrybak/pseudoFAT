@@ -24,3 +24,9 @@ void cmd_cat(Context& ctx, const Args& args);
  * e.g. "info /docs/new.txt".
  */
 void cmd_info(Context& ctx, const Args& args);
+
+/**
+ * rm <path>: removes a file (not a directory, see rmdir),
+ * e.g. "rm /docs/new.txt".
+ */
+void cmd_rm(Context& ctx, const Args& args);
