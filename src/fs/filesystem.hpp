@@ -384,6 +384,47 @@ private:
      */
     Result lookup(std::string_view path, Location& location);
 
+    // --- files -----------------------------------------------------------
+
+    /**
+     * Checks that a new file can be created at a path and finds a free slot
+     * for its entry. Writes nothing, so callers can run it before any
+     * allocation.
+     *
+     * @param path   absolute or relative path of the new file, including
+     *               its name
+     * @param target receives the parent directory and the new name; valid
+     *               only on Ok
+     * @param slot   receives a free slot in the parent; set only on Ok
+     * @return Ok;
+     *         PathNotFound if the parent does not exist or the path ends
+     *             with '/';
+     *         Exist if the name is taken (also for "." and "..");
+     *         InvalidName for an invalid name;
+     *         CannotCreateFile if the parent has no free slot;
+     *         IoError if a directory cannot be read
+     */
+    Result prepare_new_entry(std::string_view path, PathTarget& target,
+                             std::size_t& slot);
+
+    /**
+     * Finds an existing file and validates its cluster chain against the
+     * size in its entry.
+     *
+     * @param path     absolute or relative path of the file
+     * @param location receives the file's parent, slot and entry; valid
+     *                 only on Ok
+     * @param clusters receives the chain in order, empty for an empty file;
+     *                 set only on Ok
+     * @return Ok;
+     *         FileNotFound if the file or its parent does not exist, or the
+     *             path names a directory;
+     *         IoError if a directory cannot be read, the chain is corrupted
+     *             or its length does not match the size
+     */
+    Result file_chain(std::string_view path, Location& location,
+                      std::vector<int32_t>& clusters);
+
     std::string          disk_path_;   // path of the disk file on the host
     std::fstream         disk_;        // open disk file (binary, read + write)
     Description          desc_{};      // superblock, copy of the on-disk one

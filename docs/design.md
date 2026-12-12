@@ -388,9 +388,11 @@ parses paths itself:
 
 | Function         | Result                                         | Used by                         |
 |------------------|------------------------------------------------|---------------------------------|
-| `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`, target dir of `cp`  |
-| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `incp`, `lookup` |
-| `lookup`         | the existing item the whole path names (file or directory) | `outcp`, `cat`, `info`, `rm` |
+| `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`                      |
+| `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `lookup`, `prepare_new_entry` |
+| `lookup`         | the existing item the whole path names (file or directory) | `info`, `rm`, `file_chain` |
+| `prepare_new_entry` | parent + free slot for a new file; checks only, writes nothing | `incp` (`create_file`) |
+| `file_chain`     | an existing file + its chain, validated against the size | `outcp`, `cat` (`read_file`) |
 
 `resolve_parent` exists because the last name of `mkdir /a/new` must not
 exist yet. It does not decide whether the name must exist: `mkdir` wants it
@@ -406,6 +408,12 @@ slot), so a command that changes the entry, such as `rm`, writes that slot
 directly instead of searching the directory again. The slot stays valid
 because nothing else changes the directory between the lookup and the
 write (single-threaded shell).
+
+The two file helpers sit on top and are shared by the commands that create
+or read a file. `prepare_new_entry` runs every check of a new file (parent,
+trailing `/`, `EXIST`, name, free slot) before anything is allocated.
+`file_chain` finds a source file and rejects a corrupted chain or one whose
+length does not match the size, before the first byte is read.
 
 Algorithm (`walk`): start in the root for a path starting with `/`, in the
 current directory otherwise; for each component read the directory, find

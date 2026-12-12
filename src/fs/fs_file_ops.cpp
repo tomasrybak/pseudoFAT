@@ -7,15 +7,8 @@
 #include "fs/directory.hpp"
 #include "fs/name.hpp"
 
-/*
- * All checks run before the first write, so a rejected call changes
- * nothing. Writes go clusters (FAT) -> data -> entry: until the entry is
- * written nothing references the clusters, so a crash leaves at worst
- * leaked clusters, never an entry pointing to unwritten data.
- */
-Result FileSystem::create_file(std::string_view path, std::istream& source,
-                               int64_t size) {
-    PathTarget target;
+Result FileSystem::prepare_new_entry(std::string_view path, PathTarget& target,
+                                     std::size_t& slot) {
     const Result resolved = resolve_parent(path, target);
     if (resolved != Result::Ok) {
         return resolved;
@@ -35,9 +28,53 @@ Result FileSystem::create_file(std::string_view path, std::istream& source,
     if (!is_valid_name(target.name)) {
         return Result::InvalidName;
     }
-    const std::optional<std::size_t> slot = find_free_slot(*items);
-    if (!slot) {
+    const std::optional<std::size_t> free_slot = find_free_slot(*items);
+    if (!free_slot) {
         return Result::CannotCreateFile;
+    }
+    slot = *free_slot;
+    return Result::Ok;
+}
+
+Result FileSystem::file_chain(std::string_view path, Location& location,
+                              std::vector<int32_t>& clusters) {
+    const Result found = lookup(path, location);
+    if (found == Result::IoError) {
+        return Result::IoError;
+    }
+    // The assignment has only FILE NOT FOUND for the source, so a missing
+    // parent or a trailing '/' (asks for a directory) count as no source.
+    if (found != Result::Ok || !location.item.is_file) {
+        return Result::FileNotFound;
+    }
+
+    std::optional<std::vector<int32_t>> chain = read_chain(location.item.start_cluster);
+    if (!chain || location.item.size < 0) {
+        return Result::IoError;
+    }
+    // A chain longer than the size needs is corruption too, not just a short one.
+    const int64_t needed =
+        (int64_t{location.item.size} + desc_.cluster_size - 1) / desc_.cluster_size;
+    if (static_cast<int64_t>(chain->size()) != needed) {
+        return Result::IoError;
+    }
+    clusters = std::move(*chain);
+    return Result::Ok;
+}
+
+/*
+ * All checks run before the first write, so a rejected call changes
+ * nothing. Writes go clusters (FAT) -> data -> entry: until the entry is
+ * written nothing references the clusters, so a crash leaves at worst
+ * leaked clusters, never an entry pointing to unwritten data.
+ */
+Result FileSystem::create_file(std::string_view path, std::istream& source,
+                               int64_t size) {
+    PathTarget target;
+    std::size_t slot = 0;
+    const Result prepared = prepare_new_entry(path, target, slot);
+    if (prepared != Result::Ok) {
+        return prepared;
     }
     // DirectoryItem::size is int32_t.
     if (size < 0 || size > INT32_MAX) {
@@ -74,7 +111,7 @@ Result FileSystem::create_file(std::string_view path, std::istream& source,
     item.size = static_cast<int32_t>(size);
     item.start_cluster = clusters->empty() ? NO_CLUSTER : clusters->front();
     item.is_file = 1;
-    if (!write_dir_item(target.parent, *slot, item)) {
+    if (!write_dir_item(target.parent, slot, item)) {
         free_chain(*clusters);
         return Result::CannotCreateFile;
     }
@@ -88,31 +125,15 @@ Result FileSystem::create_file(std::string_view path, std::istream& source,
  */
 Result FileSystem::read_file(std::string_view path, std::ostream& dest) {
     Location location;
-    const Result found = lookup(path, location);
-    if (found == Result::IoError) {
-        return Result::IoError;
-    }
-    const DirectoryItem& item = location.item;
-    // The assignment has only FILE NOT FOUND for the source, so a missing
-    // parent or a trailing '/' (asks for a directory) count as no source.
-    if (found != Result::Ok || !item.is_file) {
-        return Result::FileNotFound;
-    }
-
-    const std::optional<std::vector<int32_t>> clusters = read_chain(item.start_cluster);
-    if (!clusters || item.size < 0) {
-        return Result::IoError;
-    }
-    // A chain longer than the size needs is corruption too, not just a short one.
-    const int64_t needed =
-        (int64_t{item.size} + desc_.cluster_size - 1) / desc_.cluster_size;
-    if (static_cast<int64_t>(clusters->size()) != needed) {
-        return Result::IoError;
+    std::vector<int32_t> clusters;
+    const Result opened = file_chain(path, location, clusters);
+    if (opened != Result::Ok) {
+        return opened;
     }
 
     std::vector<char> buffer(desc_.cluster_size);
-    int64_t remaining = item.size;
-    for (int32_t cluster : *clusters) {
+    int64_t remaining = location.item.size;
+    for (int32_t cluster : clusters) {
         const int64_t chunk = std::min<int64_t>(remaining, desc_.cluster_size);
         // The tail of the last cluster after `size` is padding, not content.
         if (!read_bytes(cluster_offset(cluster), buffer.data(),
