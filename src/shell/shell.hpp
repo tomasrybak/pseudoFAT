@@ -36,6 +36,18 @@ private:
      */
     void execute(const std::vector<std::string>& tokens);
 
+    /**
+     * Runs a script of commands, one per line, echoing each line. A failed
+     * command does not stop the script. Prints OK at the end; FILE NOT FOUND
+     * if the script is not a readable regular file (nothing runs);
+     * TOO MANY NESTED LOADS beyond 8 nested scripts. After `exit` in the
+     * script nothing more is printed and the program ends.
+     *
+     * @param path path of the script on the host
+     */
+    void run_script(const std::string& path);
+
     Context                        ctx_;
     std::map<std::string, Command> commands_;
+    int                            load_depth_ = 0;   // scripts currently running
 };

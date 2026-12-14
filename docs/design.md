@@ -980,8 +980,8 @@ cluster, maximum `INT32_MAX` because of the `int32_t` fields in
 
 `Shell::run(in, interactive)` reads lines from any `std::istream` until
 `exit` or end of input. The interactive session passes `std::cin`; `load`
-will pass an `std::ifstream` of the script, so it reuses the same loop
-without prompts.
+passes an `std::ifstream` of the script, so it reuses the same loop
+(§5.5).
 
 Each line goes through `execute()`:
 
@@ -1022,4 +1022,41 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.
 
-The shell loop itself never changes.
+The shell loop itself never changes. The one exception is `load` (§5.5),
+a builtin the shell runs itself.
+
+### 5.5 `load`
+
+`Shell::run_script(path)` in `shell/shell.cpp`; no handler in `commands/`.
+
+```
+1. nesting depth already 8            -> TOO MANY NESTED LOADS
+2. not a regular file / cannot open   -> FILE NOT FOUND (nothing runs)
+3. run(script, interactive = false)   each line echoed, then executed
+4. still running (no exit)            -> OK
+```
+
+- **A builtin.** `load` feeds lines back into the shell, and handlers see
+  only `Context`, not the `Shell` (§5.3). Like `source` in bash, which
+  must run inside the shell to change its state, it is handled by the
+  shell: the table entry has no handler (the shell still checks the
+  argument count) and `execute` dispatches it by name.
+- **Not `needs_formatted`**: a script may start with `format`.
+- **Echo.** Each non-empty line is printed before it runs, in the form
+  of the prompt with a `[load] ` prefix, e.g. `[load] /docs> cp a.txt
+  b.txt`, followed by its result. The assignment asks only for the final
+  `OK`; without the echo a long script's output cannot be matched to its
+  commands, and the prefix keeps the echo apart from command output.
+- **Errors do not stop the script** (spec): every line goes through the
+  same `execute`, which only prints the result.
+- **Nesting.** A script may `load` another, up to 8 levels
+  (`load_depth_`). One limit covers both uses: composing scripts (a test
+  suite of several files) works, and a script that loads itself stops
+  with `TOO MANY NESTED LOADS` instead of exhausting the stack. Forbidding
+  nesting is the same code with the limit 1.
+- **`exit` in a script ends the program**, as when typed: one command, one
+  meaning. It clears the shared `running` flag, so every nested `run`
+  loop stops and no `OK` follows. bash's `source` behaves the same.
+- Line endings: the tokenizer treats `\r` as whitespace, so scripts with
+  Windows line endings work (§5.2).
+
