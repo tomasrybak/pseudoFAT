@@ -185,6 +185,29 @@ public:
     Result copy_file(std::string_view source_path, std::string_view target_path);
 
     /**
+     * Moves or renames a file. Only the directory entry moves; the clusters
+     * are neither copied nor changed. The old entry is cleared only after
+     * the new one is written, so a failed write does not lose the file.
+     *
+     * @param source_path absolute or relative path of the file to move
+     * @param target_path absolute or relative path of the new file,
+     *                    including its name
+     * @return Ok;
+     *         FileNotFound if the source or its parent does not exist, or
+     *             the source is a directory;
+     *         PathNotFound if the target's parent does not exist or the
+     *             target ends with '/';
+     *         Exist if the target name is taken (also for "." and "..");
+     *         InvalidName for an invalid target name;
+     *         CannotCreateFile if the target directory is full (also for a
+     *             rename within a full directory) or the new entry cannot
+     *             be written;
+     *         IoError if a directory cannot be read or the old entry cannot
+     *             be cleared; the new entry is then removed again
+     */
+    Result move_file(std::string_view source_path, std::string_view target_path);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */

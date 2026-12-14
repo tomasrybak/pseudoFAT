@@ -21,6 +21,12 @@ void cmd_outcp(Context& ctx, const Args& args);
 void cmd_cp(Context& ctx, const Args& args);
 
 /**
+ * mv <source> <target>: moves a file; the target is the full path of the
+ * new file including its name, e.g. "mv /docs/new.txt /docs/new2.txt".
+ */
+void cmd_mv(Context& ctx, const Args& args);
+
+/**
  * cat <path>: prints the contents of a file, e.g. "cat /docs/new.txt".
  */
 void cmd_cat(Context& ctx, const Args& args);

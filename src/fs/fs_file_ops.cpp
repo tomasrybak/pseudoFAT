@@ -198,6 +198,56 @@ Result FileSystem::copy_file(std::string_view source_path,
 }
 
 /*
+ * Only the directory entry moves; the chain and the data stay where they
+ * are. Within one directory the slot is renamed in place, a single write.
+ * Between directories the new entry is written before the old one is
+ * cleared: a crash in between leaves two names for one chain (a cross-link
+ * a consistency check can find) but never loses the file. The reverse
+ * order would lose it. The chain is not read, so it is not validated.
+ */
+Result FileSystem::move_file(std::string_view source_path,
+                             std::string_view target_path) {
+    Location source;
+    const Result found = lookup(source_path, source);
+    if (found == Result::IoError) {
+        return Result::IoError;
+    }
+    // Same mapping as read_file: the assignment has only FILE NOT FOUND for
+    // the source.
+    if (found != Result::Ok || !source.item.is_file) {
+        return Result::FileNotFound;
+    }
+
+    PathTarget target;
+    std::size_t slot = 0;
+    const Result prepared = prepare_new_entry(target_path, target, slot);
+    if (prepared != Result::Ok) {
+        return prepared;
+    }
+
+    DirectoryItem item = source.item;
+    std::memset(item.name, 0, sizeof(item.name));
+    std::memcpy(item.name, target.name.data(), target.name.size());
+
+    if (target.parent == source.parent) {
+        if (!write_dir_item(source.parent, source.slot, item)) {
+            return Result::CannotCreateFile;
+        }
+        return Result::Ok;
+    }
+
+    if (!write_dir_item(target.parent, slot, item)) {
+        return Result::CannotCreateFile;
+    }
+    if (!write_dir_item(source.parent, source.slot, DirectoryItem{})) {
+        // Undo the new entry, so a failed mv does not leave a cross-link.
+        write_dir_item(target.parent, slot, DirectoryItem{});
+        return Result::IoError;
+    }
+    return Result::Ok;
+}
+
+/*
  * A diagnostic, so it shows the FAT as it is: unlike read_file it does not
  * check the chain length against the size. Only a chain that cannot be
  * followed (invalid cluster, cycle) is an error.

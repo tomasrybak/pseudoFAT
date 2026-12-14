@@ -390,8 +390,8 @@ parses paths itself:
 |------------------|------------------------------------------------|---------------------------------|
 | `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`                      |
 | `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `lookup`, `prepare_new_entry` |
-| `lookup`         | the existing item the whole path names (file or directory) | `info`, `rm`, `file_chain` |
-| `prepare_new_entry` | parent + free slot for a new file; checks only, writes nothing | `incp` (`create_file`), `cp` |
+| `lookup`         | the existing item the whole path names (file or directory) | `info`, `rm`, `mv`, `file_chain` |
+| `prepare_new_entry` | parent + free slot for a new file; checks only, writes nothing | `incp` (`create_file`), `cp`, `mv` |
 | `file_chain`     | an existing file + its chain, validated against the size | `outcp`, `cat` (`read_file`), `cp` |
 
 `resolve_parent` exists because the last name of `mkdir /a/new` must not
@@ -886,6 +886,52 @@ by block, like the loop here; `copy_file_range(2)` lets the kernel copy
 without passing the data through user space, and on Btrfs/XFS it can share
 the blocks (reflink).
 
+### 4.15 `mv`
+
+`FileSystem::move_file(source, target)` in `fs/fs_file_ops.cpp`, handler
+`cmd_mv` in `commands/file_commands`.
+
+```
+1. lookup(source), must be a file     -> FILE NOT FOUND / I/O ERROR
+2. prepare_new_entry(target)          -> PATH NOT FOUND / EXIST /
+                                         INVALID NAME / CANNOT CREATE FILE /
+                                         I/O ERROR
+3. new entry = source entry with the target name
+4a. same parent: rewrite the source slot        -> CANNOT CREATE FILE
+4b. other parent: write the new slot            -> CANNOT CREATE FILE
+                  clear the source slot         -> I/O ERROR (new slot cleared again)
+```
+
+- **Only the entry moves.** A file's parent is the directory whose cluster
+  holds its entry; there is no parent field. `size`, `start_cluster` and
+  `is_file` are copied unchanged, the FAT and the data are not touched, so
+  `mv` of any file size costs one or two 24-byte writes.
+- **Rename in place.** Within one directory the slot is rewritten with the
+  new name: one write, no intermediate state.
+- **Write order between directories: new entry first.** A crash between
+  the two writes leaves two entries pointing to one chain (a cross-link).
+  Nothing is lost and a consistency check finds two entries with the same
+  `start_cluster`, but `rm` of either name would free clusters the other
+  still uses. The reverse order would leave no entry: the file is lost and
+  its clusters leak. Keeping the user's data was preferred. A failed clear
+  of the old slot removes the new entry again, so a reported failure leaves
+  no cross-link.
+- **Files only** (the spec moves "soubor"). Moving a directory would also
+  need its `..` entry rewritten, a check that it is not moved into its own
+  subtree, and an update of `cwd_path_` (§4.3).
+- **The chain is not validated**: `mv` does not read the data, so a
+  corrupted file can be moved (and removed with `rm`), not read.
+- **Target = full path including the name**, as for `cp`; an existing name
+  gives `EXIST`, also for `mv a a`.
+- Known limitation: `prepare_new_entry` requires a free slot, so a rename
+  inside a full directory (168 items) gives `CANNOT CREATE FILE` although
+  the in-place rewrite would need none.
+
+OS perspective: `rename(2)` within one filesystem changes only directory
+entries, like here; the inode's link count makes the "new entry first"
+order safe on Unix, and journaling makes the whole rename atomic. Across
+filesystems `mv` falls back to copy + delete.
+
 ### 5.1 Size argument (`shell/size_parser`)
 
 `parse_size()` converts the argument of `format` to bytes.
@@ -971,7 +1017,7 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, rmdir, ls, cd, pwd), `file_commands` (incp, outcp, cp, cat, info, rm).
+   (mkdir, rmdir, ls, cd, pwd), `file_commands` (incp, outcp, cp, mv, cat, info, rm).
    A new file must be added to `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.

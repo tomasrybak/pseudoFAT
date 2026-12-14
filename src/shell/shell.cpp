@@ -33,6 +33,7 @@ Shell::Shell(FileSystem& fs)
           {"incp",   {cmd_incp,    2,  2,  true}},
           {"outcp",  {cmd_outcp,   2,  2,  true}},
           {"cp",     {cmd_cp,      2,  2,  true}},
+          {"mv",     {cmd_mv,      2,  2,  true}},
           {"cat",    {cmd_cat,     1,  1,  true}},
           {"info",   {cmd_info,    1,  1,  true}},
           {"rm",     {cmd_rm,      1,  1,  true}},
