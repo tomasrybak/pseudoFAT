@@ -319,7 +319,7 @@ Result FileSystem::defrag_file(std::string_view path) {
     }
 
     bool contiguous = true;
-    for (std::size_t i = 1; i < old_clusters.size(); ++i) {
+    for (std::size_t i = 1; i < old_clusters.size(); i++) {
         if (old_clusters[i] != old_clusters[0] + static_cast<int32_t>(i)) {
             contiguous = false;
             break;
@@ -334,7 +334,7 @@ Result FileSystem::defrag_file(std::string_view path) {
         return Result::NoContiguousSpace;
     }
     std::vector<int32_t> new_clusters(old_clusters.size());
-    for (std::size_t i = 0; i < new_clusters.size(); ++i) {
+    for (std::size_t i = 0; i < new_clusters.size(); i++) {
         new_clusters[i] = *start + static_cast<int32_t>(i);
     }
     if (!link_chain(new_clusters)) {

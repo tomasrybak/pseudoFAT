@@ -42,7 +42,7 @@ std::optional<std::size_t> find_entry(const std::vector<DirectoryItem>& items,
     if (name.empty()) {
         return std::nullopt;   // would match every free slot
     }
-    for (std::size_t slot = 0; slot < items.size(); ++slot) {
+    for (std::size_t slot = 0; slot < items.size(); slot++) {
         if (item_name(items[slot]) == name) {
             return slot;
         }
@@ -51,7 +51,7 @@ std::optional<std::size_t> find_entry(const std::vector<DirectoryItem>& items,
 }
 
 std::optional<std::size_t> find_free_slot(const std::vector<DirectoryItem>& items) {
-    for (std::size_t slot = 0; slot < items.size(); ++slot) {
+    for (std::size_t slot = 0; slot < items.size(); slot++) {
         if (items[slot].name[0] == '\0') {
             return slot;
         }

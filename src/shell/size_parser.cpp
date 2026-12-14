@@ -35,7 +35,7 @@ std::optional<int64_t> parse_size(const std::string& text) {
     std::size_t digits = 0;
     while (digits < text.size() &&
            std::isdigit(static_cast<unsigned char>(text[digits]))) {
-        ++digits;
+        digits++;
     }
     if (digits == 0) return std::nullopt;
 

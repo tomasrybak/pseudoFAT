@@ -94,7 +94,7 @@ void Shell::run(std::istream& in, bool interactive) {
         if (!interactive && !tokens.empty()) {
             std::cout << SCRIPT_ECHO_PREFIX;
             print_prompt(ctx_.fs);
-            for (std::size_t i = 0; i < tokens.size(); ++i) {
+            for (std::size_t i = 0; i < tokens.size(); i++) {
                 std::cout << (i > 0 ? " " : "") << tokens[i];
             }
             std::cout << "\n";
@@ -153,9 +153,9 @@ void Shell::run_script(const std::string& path) {
         return;
     }
 
-    ++load_depth_;
+    load_depth_++;
     run(script, false);
-    --load_depth_;
+    load_depth_--;
     if (ctx_.running) {
         std::cout << to_message(Result::Ok) << "\n";
     }

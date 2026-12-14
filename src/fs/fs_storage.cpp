@@ -46,7 +46,7 @@ bool FileSystem::set_fat_entry(int32_t cluster, int32_t value) {
 }
 
 std::optional<int32_t> FileSystem::allocate_cluster() {
-    for (int32_t cluster = 0; cluster < desc_.cluster_count; ++cluster) {
+    for (int32_t cluster = 0; cluster < desc_.cluster_count; cluster++) {
         if (fat_[cluster] == FAT_UNUSED) {
             if (!set_fat_entry(cluster, FAT_FILE_END)) {
                 return std::nullopt;
@@ -64,7 +64,7 @@ std::optional<int32_t> FileSystem::allocate_cluster() {
 std::optional<std::vector<int32_t>> FileSystem::allocate_chain(std::size_t count) {
     std::vector<int32_t> clusters;
     for (int32_t cluster = 0;
-         cluster < desc_.cluster_count && clusters.size() < count; ++cluster) {
+         cluster < desc_.cluster_count && clusters.size() < count; cluster++) {
         if (fat_[cluster] == FAT_UNUSED) {
             clusters.push_back(cluster);
         }
@@ -80,11 +80,11 @@ std::optional<std::vector<int32_t>> FileSystem::allocate_chain(std::size_t count
  * since set_fat_entry may have written FAT1 before FAT2 failed.
  */
 bool FileSystem::link_chain(const std::vector<int32_t>& clusters) {
-    for (std::size_t i = 0; i < clusters.size(); ++i) {
+    for (std::size_t i = 0; i < clusters.size(); i++) {
         const int32_t next = i + 1 < clusters.size() ? clusters[i + 1] : FAT_FILE_END;
         if (!set_fat_entry(clusters[i], next)) {
             // Best effort: what cannot be rolled back is only leaked.
-            for (std::size_t j = 0; j <= i; ++j) {
+            for (std::size_t j = 0; j <= i; j++) {
                 set_fat_entry(clusters[j], FAT_UNUSED);
             }
             return false;
@@ -95,12 +95,13 @@ bool FileSystem::link_chain(const std::vector<int32_t>& clusters) {
 
 std::optional<int32_t> FileSystem::find_free_run(std::size_t count) const {
     std::size_t run_length = 0;
-    for (int32_t cluster = 0; cluster < desc_.cluster_count; ++cluster) {
+    for (int32_t cluster = 0; cluster < desc_.cluster_count; cluster++) {
         if (fat_[cluster] != FAT_UNUSED) {
             run_length = 0;
             continue;
         }
-        if (++run_length == count) {
+        run_length++;
+        if (run_length == count) {
             return cluster - static_cast<int32_t>(count) + 1;
         }
     }
@@ -148,7 +149,7 @@ bool FileSystem::copy_clusters(const std::vector<int32_t>& from,
                                const std::vector<int32_t>& to) {
     std::vector<char> buffer(desc_.cluster_size);
     const int64_t cluster_size = static_cast<int64_t>(buffer.size());
-    for (std::size_t i = 0; i < from.size(); ++i) {
+    for (std::size_t i = 0; i < from.size(); i++) {
         if (!read_bytes(cluster_offset(from[i]), buffer.data(), cluster_size)
             || !write_bytes(cluster_offset(to[i]), buffer.data(), cluster_size)) {
             return false;

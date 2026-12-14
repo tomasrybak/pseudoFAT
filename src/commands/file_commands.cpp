@@ -105,7 +105,7 @@ void cmd_info(Context& ctx, const Args& args) {
     if (clusters.empty()) {
         std::cout << "none";
     }
-    for (std::size_t i = 0; i < clusters.size(); ++i) {
+    for (std::size_t i = 0; i < clusters.size(); i++) {
         if (i > 0) {
             std::cout << ',';
         }
