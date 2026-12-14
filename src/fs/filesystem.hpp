@@ -164,6 +164,27 @@ public:
     Result remove_file(std::string_view path);
 
     /**
+     * Copies a file to a new file. On any failure nothing is created:
+     * allocated clusters are freed again.
+     *
+     * @param source_path absolute or relative path of the file to copy
+     * @param target_path absolute or relative path of the new file,
+     *                    including its name
+     * @return Ok;
+     *         FileNotFound if the source or its parent does not exist, or
+     *             the source is a directory;
+     *         PathNotFound if the target's parent does not exist or the
+     *             target ends with '/';
+     *         Exist if the target name is taken (also for "." and "..");
+     *         InvalidName for an invalid target name;
+     *         CannotCreateFile for a full directory, a full disk or a
+     *             failed read or write while copying;
+     *         IoError if a directory cannot be read, or the source chain is
+     *             corrupted or does not match its size
+     */
+    Result copy_file(std::string_view source_path, std::string_view target_path);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */

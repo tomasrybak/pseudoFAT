@@ -15,6 +15,12 @@ void cmd_incp(Context& ctx, const Args& args);
 void cmd_outcp(Context& ctx, const Args& args);
 
 /**
+ * cp <source> <target>: copies a file; the target is the full path of the
+ * new file including its name, e.g. "cp /docs/new.txt /docs/new2.txt".
+ */
+void cmd_cp(Context& ctx, const Args& args);
+
+/**
  * cat <path>: prints the contents of a file, e.g. "cat /docs/new.txt".
  */
 void cmd_cat(Context& ctx, const Args& args);

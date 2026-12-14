@@ -147,6 +147,57 @@ Result FileSystem::read_file(std::string_view path, std::ostream& dest) {
 }
 
 /*
+ * The source is validated first, so a corrupted chain is never copied and
+ * a missing source wins over a bad target. All checks run before the first
+ * write; the order then mirrors create_file (clusters -> data -> entry), so
+ * a crash leaves at worst leaked clusters. Whole clusters are copied: the
+ * tail after `size` is padding that readers never return.
+ */
+Result FileSystem::copy_file(std::string_view source_path,
+                             std::string_view target_path) {
+    Location source;
+    std::vector<int32_t> source_clusters;
+    const Result opened = file_chain(source_path, source, source_clusters);
+    if (opened != Result::Ok) {
+        return opened;
+    }
+
+    PathTarget target;
+    std::size_t slot = 0;
+    const Result prepared = prepare_new_entry(target_path, target, slot);
+    if (prepared != Result::Ok) {
+        return prepared;
+    }
+
+    const std::optional<std::vector<int32_t>> clusters =
+        allocate_chain(source_clusters.size());
+    if (!clusters) {
+        return Result::CannotCreateFile;
+    }
+
+    std::vector<char> buffer(desc_.cluster_size);
+    const int64_t cluster_size = static_cast<int64_t>(buffer.size());
+    for (std::size_t i = 0; i < clusters->size(); ++i) {
+        if (!read_bytes(cluster_offset(source_clusters[i]), buffer.data(), cluster_size)
+            || !write_bytes(cluster_offset((*clusters)[i]), buffer.data(), cluster_size)) {
+            free_chain(*clusters);
+            return Result::CannotCreateFile;
+        }
+    }
+
+    DirectoryItem item{};
+    std::memcpy(item.name, target.name.data(), target.name.size());
+    item.size = source.item.size;
+    item.start_cluster = clusters->empty() ? NO_CLUSTER : clusters->front();
+    item.is_file = 1;
+    if (!write_dir_item(target.parent, slot, item)) {
+        free_chain(*clusters);
+        return Result::CannotCreateFile;
+    }
+    return Result::Ok;
+}
+
+/*
  * A diagnostic, so it shows the FAT as it is: unlike read_file it does not
  * check the chain length against the size. Only a chain that cannot be
  * followed (invalid cluster, cycle) is an error.

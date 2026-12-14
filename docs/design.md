@@ -391,8 +391,8 @@ parses paths itself:
 | `resolve_dir`    | cluster of the directory the whole path names  | `cd`, `ls`                      |
 | `resolve_parent` | parent directory + last name (not looked up)   | `mkdir`, `rmdir`, `lookup`, `prepare_new_entry` |
 | `lookup`         | the existing item the whole path names (file or directory) | `info`, `rm`, `file_chain` |
-| `prepare_new_entry` | parent + free slot for a new file; checks only, writes nothing | `incp` (`create_file`) |
-| `file_chain`     | an existing file + its chain, validated against the size | `outcp`, `cat` (`read_file`) |
+| `prepare_new_entry` | parent + free slot for a new file; checks only, writes nothing | `incp` (`create_file`), `cp` |
+| `file_chain`     | an existing file + its chain, validated against the size | `outcp`, `cat` (`read_file`), `cp` |
 
 `resolve_parent` exists because the last name of `mkdir /a/new` must not
 exist yet. It does not decide whether the name must exist: `mkdir` wants it
@@ -845,6 +845,47 @@ entry; the inode and its blocks are freed when the link count drops to 0
 and no process has the file open. Without inodes or hard links our entry
 is the file, so the chain is freed right away.
 
+### 4.14 `cp`
+
+`FileSystem::copy_file(source, target)` in `fs/fs_file_ops.cpp`, handler
+`cmd_cp` in `commands/file_commands`.
+
+```
+1. file_chain(source)                 -> FILE NOT FOUND / I/O ERROR
+2. prepare_new_entry(target)          -> PATH NOT FOUND / EXIST /
+                                         INVALID NAME / CANNOT CREATE FILE /
+                                         I/O ERROR
+3. allocate_chain(source chain length) -> CANNOT CREATE FILE
+4. per cluster: read source, write copy -> CANNOT CREATE FILE (free_chain)
+5. write the entry                    -> CANNOT CREATE FILE (free_chain)
+```
+
+- **Target = full path including the name**, as for `incp` (spec: commands
+  always work with the full target path). `cp a.txt /docs` with an
+  existing `/docs` gives `EXIST`; `cp a.txt a.txt` too, from the same check.
+- **Source first.** A missing source wins over a bad target (the spec lists
+  `FILE NOT FOUND` first), and a corrupted chain is rejected before anything
+  is allocated, so corruption is never copied.
+- **Checks before writes, entry last**, as in `incp`: a failure after step 3
+  frees the new chain, and a crash leaves at worst leaked clusters.
+- **Whole clusters are copied**, padding included: the copy gets the same
+  cluster count and `size`, and readers stop at `size`. One 4 KB buffer,
+  so the file size does not matter for memory.
+- **A mid-copy failure is `CANNOT CREATE FILE`**, whether the read or the
+  write failed: the command could not create the copy.
+- **The copy owns its own clusters.** Sharing the source's chain (a
+  *reflink*, copy-on-write as in Btrfs/APFS) would need a reference count
+  per cluster; without one, `rm` of either file would free the other's
+  data.
+
+Rejected: `read_file` into a `std::stringstream` and `create_file` from it.
+Less code, but the whole file sits in RAM.
+
+OS perspective: Unix `cp` reads and writes through the page cache, block
+by block, like the loop here; `copy_file_range(2)` lets the kernel copy
+without passing the data through user space, and on Btrfs/XFS it can share
+the blocks (reflink).
+
 ### 5.1 Size argument (`shell/size_parser`)
 
 `parse_size()` converts the argument of `format` to bytes.
@@ -930,7 +971,7 @@ of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
 2. **Handler** in `commands/`: `void cmd_xy(Context& ctx, const Args& args)`,
    converts arguments, calls the method, prints the result. Handlers are
    grouped by topic: `system_commands` (format, exit), `dir_commands`
-   (mkdir, rmdir, ls, cd, pwd), `file_commands` (incp, outcp, cat, info).
+   (mkdir, rmdir, ls, cd, pwd), `file_commands` (incp, outcp, cp, cat, info, rm).
    A new file must be added to `CMakeLists.txt`.
 3. **Table** in `Shell::Shell` (`shell/shell.cpp`): one line with name,
    handler, min/max argument count and `needs_formatted`.
