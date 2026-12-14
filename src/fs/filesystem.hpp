@@ -208,6 +208,25 @@ public:
     Result move_file(std::string_view source_path, std::string_view target_path);
 
     /**
+     * Moves a file's data into adjacent clusters in ascending order. A file
+     * that already is contiguous (also an empty or one-cluster file) is left
+     * as it is. Any failure before the entry is updated leaves the file
+     * unchanged.
+     *
+     * @param path absolute or relative path of the file to defragment
+     * @return Ok;
+     *         FileNotFound if the file or its parent does not exist, or the
+     *             path names a directory;
+     *         NoContiguousSpace if no run of adjacent free clusters is long
+     *             enough for the file, even when enough are free in total;
+     *         IoError if a directory cannot be read, the chain is corrupted
+     *             or does not match the size, or a write fails; if only
+     *             freeing the old chain fails, the file is already moved
+     *             and the old clusters are leaked
+     */
+    Result defrag_file(std::string_view path);
+
+    /**
      * @return absolute path of the current directory, e.g. "/a/b"; "/" for
      *         the root
      */

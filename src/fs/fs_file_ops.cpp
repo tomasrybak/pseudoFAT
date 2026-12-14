@@ -301,3 +301,60 @@ Result FileSystem::remove_file(std::string_view path) {
     return Result::Ok;
 }
 
+/*
+ * Copy-on-write: the new run is linked and filled first, then the entry is
+ * switched to it in one write (the commit point), then the old chain is
+ * freed. A crash before the switch leaks the new run, after it the old
+ * chain; the entry always points to a complete chain. The contiguity check
+ * is not only a shortcut: without it a contiguous file on a nearly full
+ * disk would get NO CONTIGUOUS SPACE. The entry is copied, not rebuilt, so
+ * only start_cluster changes.
+ */
+Result FileSystem::defrag_file(std::string_view path) {
+    Location location;
+    std::vector<int32_t> old_clusters;
+    const Result opened = file_chain(path, location, old_clusters);
+    if (opened != Result::Ok) {
+        return opened;
+    }
+
+    bool contiguous = true;
+    for (std::size_t i = 1; i < old_clusters.size(); ++i) {
+        if (old_clusters[i] != old_clusters[0] + static_cast<int32_t>(i)) {
+            contiguous = false;
+            break;
+        }
+    }
+    if (contiguous) {
+        return Result::Ok;
+    }
+
+    const std::optional<int32_t> start = find_free_run(old_clusters.size());
+    if (!start) {
+        return Result::NoContiguousSpace;
+    }
+    std::vector<int32_t> new_clusters(old_clusters.size());
+    for (std::size_t i = 0; i < new_clusters.size(); ++i) {
+        new_clusters[i] = *start + static_cast<int32_t>(i);
+    }
+    if (!link_chain(new_clusters)) {
+        return Result::IoError;
+    }
+
+    if (!copy_clusters(old_clusters, new_clusters)) {
+        free_chain(new_clusters);
+        return Result::IoError;
+    }
+
+    DirectoryItem item = location.item;
+    item.start_cluster = *start;
+    if (!write_dir_item(location.parent, location.slot, item)) {
+        free_chain(new_clusters);
+        return Result::IoError;
+    }
+
+    if (!free_chain(old_clusters)) {
+        return Result::IoError;
+    }
+    return Result::Ok;
+}
