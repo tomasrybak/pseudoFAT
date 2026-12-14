@@ -175,14 +175,9 @@ Result FileSystem::copy_file(std::string_view source_path,
         return Result::CannotCreateFile;
     }
 
-    std::vector<char> buffer(desc_.cluster_size);
-    const int64_t cluster_size = static_cast<int64_t>(buffer.size());
-    for (std::size_t i = 0; i < clusters->size(); ++i) {
-        if (!read_bytes(cluster_offset(source_clusters[i]), buffer.data(), cluster_size)
-            || !write_bytes(cluster_offset((*clusters)[i]), buffer.data(), cluster_size)) {
-            free_chain(*clusters);
-            return Result::CannotCreateFile;
-        }
+    if (!copy_clusters(source_clusters, *clusters)) {
+        free_chain(*clusters);
+        return Result::CannotCreateFile;
     }
 
     DirectoryItem item{};
@@ -305,3 +300,4 @@ Result FileSystem::remove_file(std::string_view path) {
     }
     return Result::Ok;
 }
+

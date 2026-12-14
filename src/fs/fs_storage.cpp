@@ -144,6 +144,19 @@ bool FileSystem::free_chain(const std::vector<int32_t>& clusters) {
     return true;
 }
 
+bool FileSystem::copy_clusters(const std::vector<int32_t>& from,
+                               const std::vector<int32_t>& to) {
+    std::vector<char> buffer(desc_.cluster_size);
+    const int64_t cluster_size = static_cast<int64_t>(buffer.size());
+    for (std::size_t i = 0; i < from.size(); ++i) {
+        if (!read_bytes(cluster_offset(from[i]), buffer.data(), cluster_size)
+            || !write_bytes(cluster_offset(to[i]), buffer.data(), cluster_size)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /*
  * The remainder of the cluster (4096 % 24 = 16 bytes) is never used.
  */

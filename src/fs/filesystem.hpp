@@ -326,6 +326,18 @@ private:
      */
     bool free_chain(const std::vector<int32_t>& clusters);
 
+    /**
+     * Copies whole clusters from one chain to another. The FAT is not
+     * touched.
+     *
+     * @param from source chain
+     * @param to   destination chain, at least as long as `from`
+     * @return false on a read or write error; the destination is then
+     *         partially written and may be corrupted
+     */
+    bool copy_clusters(const std::vector<int32_t>& from,
+                       const std::vector<int32_t>& to);
+
     // --- directories -----------------------------------------------------
 
     /**
