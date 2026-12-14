@@ -290,6 +290,26 @@ private:
     std::optional<std::vector<int32_t>> allocate_chain(std::size_t count);
 
     /**
+     * Links free clusters into one chain: each points to the next, the
+     * last one is FAT_FILE_END.
+     *
+     * @param clusters free clusters in chain order
+     * @return false on a write error; the clusters linked so far are freed
+     *         again, any whose rollback also fails is leaked
+     */
+    bool link_chain(const std::vector<int32_t>& clusters);
+
+    /**
+     * Finds a run of free clusters (first-fit, contiguous) of at least
+     * `count` clusters. The run is not marked in the FAT.
+     *
+     * @param count number of clusters, at least 1
+     * @return first cluster of the run, or nullopt if no `count` adjacent
+     *         clusters are free, even when enough are free in total
+     */
+    std::optional<int32_t> find_free_run(std::size_t count) const;
+
+    /**
      * Follows a chain through the FAT.
      *
      * @param start first cluster of the item, or NO_CLUSTER

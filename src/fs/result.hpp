@@ -14,6 +14,7 @@ enum class Result {
     IoError,            // disk file cannot be read; not defined by the spec
     InvalidName,        // name too long or invalid characters
     InvalidArgument,    // operation not allowed on this item, e.g. rmdir /
+    NoContiguousSpace,  // cannot allocate a contiguous run of clusters (defrag command)
 };
 
 /**
@@ -31,6 +32,7 @@ constexpr const char* to_message(Result result) {
         case Result::IoError:          return "I/O ERROR";
         case Result::InvalidName:      return "INVALID NAME";
         case Result::InvalidArgument:  return "INVALID ARGUMENT";
+        case Result::NoContiguousSpace: return "NO CONTIGUOUS SPACE";
     }
     return "UNKNOWN ERROR";
 }

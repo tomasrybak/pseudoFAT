@@ -58,10 +58,8 @@ std::optional<int32_t> FileSystem::allocate_cluster() {
 }
 
 /*
- * The first loop only counts: a request larger than the free space fails
- * before anything is written. A write error in the second loop rolls back
- * every entry up to and including the failed one, since set_fat_entry may
- * have written FAT1 before FAT2 failed.
+ * Collects the clusters before linking: a request larger than the free
+ * space fails before anything is written.
  */
 std::optional<std::vector<int32_t>> FileSystem::allocate_chain(std::size_t count) {
     std::vector<int32_t> clusters;
@@ -71,10 +69,17 @@ std::optional<std::vector<int32_t>> FileSystem::allocate_chain(std::size_t count
             clusters.push_back(cluster);
         }
     }
-    if (clusters.size() < count) {
+    if (clusters.size() < count || !link_chain(clusters)) {
         return std::nullopt;
     }
+    return clusters;
+}
 
+/*
+ * A write error rolls back every entry up to and including the failed one,
+ * since set_fat_entry may have written FAT1 before FAT2 failed.
+ */
+bool FileSystem::link_chain(const std::vector<int32_t>& clusters) {
     for (std::size_t i = 0; i < clusters.size(); ++i) {
         const int32_t next = i + 1 < clusters.size() ? clusters[i + 1] : FAT_FILE_END;
         if (!set_fat_entry(clusters[i], next)) {
@@ -82,10 +87,24 @@ std::optional<std::vector<int32_t>> FileSystem::allocate_chain(std::size_t count
             for (std::size_t j = 0; j <= i; ++j) {
                 set_fat_entry(clusters[j], FAT_UNUSED);
             }
-            return std::nullopt;
+            return false;
         }
     }
-    return clusters;
+    return true;
+}
+
+std::optional<int32_t> FileSystem::find_free_run(std::size_t count) const {
+    std::size_t run_length = 0;
+    for (int32_t cluster = 0; cluster < desc_.cluster_count; ++cluster) {
+        if (fat_[cluster] != FAT_UNUSED) {
+            run_length = 0;
+            continue;
+        }
+        if (++run_length == count) {
+            return cluster - static_cast<int32_t>(count) + 1;
+        }
+    }
+    return std::nullopt;
 }
 
 /*
