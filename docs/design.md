@@ -911,8 +911,8 @@ the blocks (reflink).
   new name: one write, no intermediate state.
 - **Write order between directories: new entry first.** A crash between
   the two writes leaves two entries pointing to one chain (a cross-link).
-  Nothing is lost and a consistency check finds two entries with the same
-  `start_cluster`, but `rm` of either name would free clusters the other
+  Nothing is lost and a consistency check (like `fsck`, not implemented
+  here) could find two entries with the same `start_cluster`, but `rm` of either name would free clusters the other
   still uses. The reverse order would leave no entry: the file is lost and
   its clusters leak. Keeping the user's data was preferred. A failed clear
   of the old slot removes the new entry again, so a reported failure leaves
