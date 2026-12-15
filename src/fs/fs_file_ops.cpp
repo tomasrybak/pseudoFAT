@@ -90,7 +90,7 @@ Result FileSystem::create_file(std::string_view path, std::istream& source,
 
     std::vector<char> buffer(desc_.cluster_size);
     int64_t remaining = size;
-    for (int32_t cluster : *clusters) {
+    for (const int32_t cluster : *clusters) {
         const int64_t chunk = std::min<int64_t>(remaining, desc_.cluster_size);
         // The buffer is reused: without this the tail of the last cluster
         // would hold bytes of the previous one.
@@ -133,7 +133,7 @@ Result FileSystem::read_file(std::string_view path, std::ostream& dest) {
 
     std::vector<char> buffer(desc_.cluster_size);
     int64_t remaining = location.item.size;
-    for (int32_t cluster : clusters) {
+    for (const int32_t cluster : clusters) {
         const int64_t chunk = std::min<int64_t>(remaining, desc_.cluster_size);
         // The tail of the last cluster after `size` is padding, not content.
         if (!read_bytes(cluster_offset(cluster), buffer.data(),

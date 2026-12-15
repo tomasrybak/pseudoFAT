@@ -137,7 +137,7 @@ std::optional<std::vector<int32_t>> FileSystem::read_chain(int32_t start) const 
 }
 
 bool FileSystem::free_chain(const std::vector<int32_t>& clusters) {
-    for (int32_t cluster : clusters) {
+    for (const int32_t cluster : clusters) {
         if (!set_fat_entry(cluster, FAT_UNUSED)) {
             return false;
         }
@@ -194,7 +194,7 @@ bool FileSystem::remove_dir_item(int32_t cluster, std::string_view name) {
         return false;
     }
 
-    DirectoryItem empty{};
+    const DirectoryItem empty{};
     return write_dir_item(cluster, *slot, empty);
 }
 

@@ -78,7 +78,7 @@ void cmd_mv(Context& ctx, const Args& args) {
 }
 
 void cmd_cat(Context& ctx, const Args& args) {
-    Result result = ctx.fs.read_file(args[0], std::cout);
+    const Result result = ctx.fs.read_file(args[0], std::cout);
     if (result == Result::Ok) {
         std::cout << "\n";
     } else {

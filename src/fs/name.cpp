@@ -27,7 +27,7 @@ bool is_valid_part(std::string_view part, std::size_t max_length) {
     if (part.empty() || part.size() > max_length) {
         return false;
     }
-    for (char c : part) {
+    for (const char c : part) {
         if (!is_name_char(c)) {
             return false;
         }

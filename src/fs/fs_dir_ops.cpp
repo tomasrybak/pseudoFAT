@@ -79,7 +79,7 @@ Result FileSystem::rmdir(std::string_view path) {
 
     // Empty means only "." and ".." are used.
     for (const auto& item : *child_items) {
-        std::string_view name = item_name(item);
+        const std::string_view name = item_name(item);
         if (!name.empty() && name != DOT_NAME && name != DOTDOT_NAME) {
             return Result::NotEmpty;
         }
@@ -133,9 +133,11 @@ Result FileSystem::cd(std::string_view path) {
 
     // The target is valid; only the cached path text is left to build.
     std::string new_path = path.starts_with('/') ? "/" : cwd_path_;
-    for (const auto& item: split_path(path)) {
-        if (item == DOT_NAME) continue;
-        if (item == DOTDOT_NAME) {
+    for (const auto& component : split_path(path)) {
+        if (component == DOT_NAME) {
+            continue;
+        }
+        if (component == DOTDOT_NAME) {
             const std::size_t pos = new_path.find_last_of('/');
             if (pos == 0) {
                 new_path = "/";
@@ -146,7 +148,7 @@ Result FileSystem::cd(std::string_view path) {
             if (!new_path.empty() && new_path.back() != '/') {
                 new_path += '/';
             }
-            new_path += item;
+            new_path += component;
         }
     }
 

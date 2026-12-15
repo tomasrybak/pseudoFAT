@@ -23,9 +23,15 @@ int64_t unit_multiplier(std::string unit) {
     for (char& c : unit) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
-    if (unit.empty() || unit == "MB") return MB;
-    if (unit == "KB") return KB;
-    if (unit == "GB") return GB;
+    if (unit.empty() || unit == "MB") {
+        return MB;
+    }
+    if (unit == "KB") {
+        return KB;
+    }
+    if (unit == "GB") {
+        return GB;
+    }
     return 0;
 }
 
@@ -37,10 +43,14 @@ std::optional<int64_t> parse_size(const std::string& text) {
            std::isdigit(static_cast<unsigned char>(text[digits]))) {
         digits++;
     }
-    if (digits == 0) return std::nullopt;
+    if (digits == 0) {
+        return std::nullopt;
+    }
 
     const int64_t multiplier = unit_multiplier(text.substr(digits));
-    if (multiplier == 0) return std::nullopt;
+    if (multiplier == 0) {
+        return std::nullopt;
+    }
 
     constexpr int64_t max = std::numeric_limits<int64_t>::max();
     int64_t number = 0;

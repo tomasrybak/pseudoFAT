@@ -16,7 +16,7 @@ Result FileSystem::walk(int32_t start,
                         const std::vector<std::string_view>& components,
                         int32_t& cluster) {
     int32_t current = start;
-    for (std::string_view component : components) {
+    for (const std::string_view component : components) {
         const std::optional<std::vector<DirectoryItem>> items = read_dir(current);
         if (!items) {
             return Result::IoError;
