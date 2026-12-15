@@ -117,3 +117,7 @@ void cmd_info(Context& ctx, const Args& args) {
 void cmd_rm(Context& ctx, const Args& args) {
     std::cout << to_message(ctx.fs.remove_file(args[0])) << "\n";
 }
+
+void cmd_defrag(Context& ctx, const Args& args) {
+    std::cout << to_message(ctx.fs.defrag_file(args[0])) << "\n";
+}

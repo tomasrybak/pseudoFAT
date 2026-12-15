@@ -73,6 +73,7 @@ Shell::Shell(FileSystem& fs)
           {"cat",    {cmd_cat,     1,  1,  true}},
           {"info",   {cmd_info,    1,  1,  true}},
           {"rm",     {cmd_rm,      1,  1,  true}},
+          {"defrag", {cmd_defrag,  1,  1,  true}},
           // No handler: execute() runs load itself. Not needs_formatted,
           // so a script may start with format.
           {LOAD_COMMAND, {nullptr,   1,  1,  false}},

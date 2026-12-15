@@ -42,3 +42,9 @@ void cmd_info(Context& ctx, const Args& args);
  * e.g. "rm /docs/new.txt".
  */
 void cmd_rm(Context& ctx, const Args& args);
+
+/**
+ * defrag <path>: stores a file's data in adjacent clusters; a file that
+ * already is contiguous is left as it is, e.g. "defrag /docs/new.txt".
+ */
+void cmd_defrag(Context& ctx, const Args& args);

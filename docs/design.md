@@ -67,6 +67,7 @@ the exact string required by the assignment:
 | `IoError`          | `I/O ERROR`          | disk file cannot be read (not in the spec)  |
 | `InvalidName`      | `INVALID NAME`       | name too long or with forbidden characters  |
 | `InvalidArgument`  | `INVALID ARGUMENT`   | operation not allowed, e.g. `rmdir /`       |
+| `NoContiguousSpace`| `NO CONTIGUOUS SPACE`| `defrag`: no run of adjacent free clusters  |
 
 The spec allows messages that are more detailed or more precise, as long
 as they contain at least the given form. Every case the spec lists keeps
@@ -931,6 +932,55 @@ OS perspective: `rename(2)` within one filesystem changes only directory
 entries, like here; the inode's link count makes the "new entry first"
 order safe on Unix, and journaling makes the whole rename atomic. Across
 filesystems `mv` falls back to copy + delete.
+
+### 4.16 `defrag` (extra command)
+
+`FileSystem::defrag_file(path)` in `fs/fs_file_ops.cpp`, handler
+`cmd_defrag` in `commands/file_commands`. Prints `OK` or the error
+message; the result is checked with `info` (spec).
+
+```
+1. file_chain(path)                   -> FILE NOT FOUND / I/O ERROR
+2. chain already contiguous           -> OK, nothing written
+   (also an empty or one-cluster file)
+3. find_free_run(n)                   -> NO CONTIGUOUS SPACE
+4. link_chain(new run)                -> I/O ERROR
+5. copy_clusters(old, new)            -> I/O ERROR (free new run)
+6. rewrite the entry's start_cluster  -> I/O ERROR (free new run)
+7. free_chain(old)                    -> I/O ERROR (old chain leaks)
+```
+
+- **Copy-on-write.** The file is copied to a new run of `n` adjacent free
+  clusters (first-fit, so the lowest such run), then the entry is switched
+  to it. Readers reach the data only through the entry, and the switch is
+  one 24-byte write instead of `n` FAT writes, so it is the commit point:
+  before it the file is the old chain, after it the new one, never a mix.
+  A crash before the switch leaks the new run, after it the old chain.
+  Databases call the same idea *shadow paging*.
+- **The contiguity check is required, not an optimisation.** Without it a
+  contiguous file on a nearly full disk would get `NO CONTIGUOUS SPACE`
+  for a no-op.
+- **`NO CONTIGUOUS SPACE`** is an own result code (precedent 2026-10-25):
+  enough clusters may be free in total, just not adjacent. The spec
+  assumes enough space, so other files are never moved.
+- **A failed write did not land.** Like `incp`, `cp` and `mv`, a failure
+  before the commit point frees the new run; this assumes the failed
+  entry write left the old entry intact. A torn write is outside the
+  model (no journal).
+- **Only the entry changes**: it is copied and only `start_cluster` is
+  rewritten, so `size` and the name stay as they were.
+
+Rejected: in-place defragmentation (swap clusters so the file ends where
+it starts). It needs only one free cluster, but every swap evicts another
+file's cluster and must update that file's chain, with a commit point per
+step. More complex, and the spec allows assuming free space. This is the
+answer to "how would you improve it".
+
+OS perspective: ext4 defragments online with `e4defrag`, which uses the
+same copy-then-switch idea (`EXT4_IOC_MOVE_EXT` copies to new blocks and
+swaps the extents atomically); FAT tools such as the old Windows
+`defrag` moved clusters in place, which is why they could work on almost
+full disks.
 
 ### 5.1 Size argument (`shell/size_parser`)
 
