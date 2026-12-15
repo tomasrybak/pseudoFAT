@@ -9,7 +9,7 @@
 void cmd_format(Context& ctx, const Args& args) {
     const std::optional<int64_t> size = parse_size(args[0]);
     if (!size) {
-        std::cout << INVALID_ARGUMENTS << "\n";
+        std::cout << to_message(Result::InvalidArgument) << "\n";
         return;
     }
     std::cout << to_message(ctx.fs.format(*size)) << "\n";

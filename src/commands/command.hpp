@@ -7,10 +7,11 @@
 class FileSystem;
 
 /**
- * Printed when arguments are malformed, e.g. "format abc". Not defined by
- * the assignment, which guarantees syntactically valid input.
+ * Printed when a command gets fewer or more arguments than its table entry
+ * allows, e.g. "cp a". Not defined by the assignment, which guarantees
+ * the right argument count.
  */
-constexpr const char* INVALID_ARGUMENTS = "INVALID ARGUMENTS";
+constexpr const char* WRONG_ARGUMENT_COUNT = "WRONG ARGUMENT COUNT";
 
 /**
  * Command arguments without the command name: "format 20MB" -> {"20MB"}.

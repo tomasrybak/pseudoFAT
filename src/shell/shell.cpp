@@ -118,7 +118,7 @@ void Shell::execute(const std::vector<std::string>& tokens) {
 
     const Args args(tokens.begin() + 1, tokens.end());
     if (args.size() < command.min_args || args.size() > command.max_args) {
-        std::cout << INVALID_ARGUMENTS << "\n";
+        std::cout << WRONG_ARGUMENT_COUNT << "\n";
         return;
     }
     if (command.needs_formatted && !ctx_.fs.is_formatted()) {

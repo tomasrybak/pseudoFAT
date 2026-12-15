@@ -66,7 +66,7 @@ the exact string required by the assignment:
 | `CannotCreateFile` | `CANNOT CREATE FILE` | no free cluster, full directory, bad size   |
 | `IoError`          | `I/O ERROR`          | disk file cannot be read (not in the spec)  |
 | `InvalidName`      | `INVALID NAME`       | name too long or with forbidden characters  |
-| `InvalidArgument`  | `INVALID ARGUMENT`   | operation not allowed, e.g. `rmdir /`, `outcp` onto the disk file |
+| `InvalidArgument`  | `INVALID ARGUMENT`   | argument not allowed: `rmdir /`, `outcp` onto the disk file, `format abc` |
 | `NoContiguousSpace`| `NO CONTIGUOUS SPACE`| `defrag`: no run of adjacent free clusters  |
 
 The spec allows messages that are more detailed or more precise, as long
@@ -1006,7 +1006,8 @@ full disks.
 - A number without a unit means MB (the spec always uses MB).
 - Units are binary and case-insensitive (`mb` works too).
 - Anything that is not `<digits>[KB|MB|GB]` is a syntax error (`nullopt`):
-  empty input, a sign, spaces or an unknown unit.
+  empty input, a sign, spaces or an unknown unit. `cmd_format` then prints
+  `INVALID ARGUMENT` without touching the disk.
 - The result is `int64_t` so that sizes above the on-disk `int32_t` limit
   can be represented and rejected. Numbers too large even for `int64_t` are
   clamped to `INT64_MAX`.
@@ -1050,7 +1051,7 @@ Each line goes through `execute()`:
 "format 20MB" -> tokenize -> {"format", "20MB"}
   1. empty line                 -> ignored
   2. name not in table          -> UNKNOWN COMMAND
-  3. argument count out of range -> INVALID ARGUMENTS
+  3. argument count out of range -> WRONG ARGUMENT COUNT
   4. needs_formatted, but not   -> FILESYSTEM NOT FORMATTED
   5. handler(ctx, {"20MB"})
 ```
@@ -1065,8 +1066,14 @@ Handlers get a `Context` (the `FileSystem` and the `running` flag), not the
 whole `Shell`, so `commands/` does not depend on the shell. Handlers print
 their own output because some commands print data on success (`ls`, `cat`).
 
-The three shell messages are not defined by the assignment, which promises
-valid command names and argument counts; they exist for robustness.
+The shell messages (`UNKNOWN COMMAND`, `WRONG ARGUMENT COUNT`,
+`FILESYSTEM NOT FORMATTED`, `TOO MANY NESTED LOADS`) are not defined by the
+assignment, which promises valid command names and argument counts; they
+exist for robustness. They are plain strings, not `Result` values: the
+command line is rejected before the filesystem is asked anything. The count
+message names its cause instead of a generic "invalid arguments", so it
+cannot be confused with `INVALID ARGUMENT` (§2.1), a value the command
+received but must refuse.
 
 OS perspective: the shell is a user-space program; a handler plays the role
 of a program like `mkdir`, `FileSystem` the kernel's filesystem driver,
