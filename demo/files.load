@@ -1,0 +1,17 @@
+format 20MB
+mkdir docs
+incp hello.txt /hello.txt
+incp notes.txt docs/notes.txt
+cat hello.txt
+info /docs/notes.txt
+cp docs/notes.txt docs/copy.txt
+info docs/copy.txt
+mv hello.txt docs/hi.txt
+ls docs
+ls /
+outcp docs/copy.txt copy.out
+rm docs/copy.txt
+ls docs
+cat docs/copy.txt
+incp missing.txt /x.txt
+cp docs/notes.txt nothere/x.txt

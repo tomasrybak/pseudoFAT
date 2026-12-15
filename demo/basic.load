@@ -1,0 +1,17 @@
+format 20MB
+mkdir docs
+mkdir docs/old
+cd docs
+pwd
+mkdir ../tmp
+ls /
+cd old
+pwd
+cd ../..
+pwd
+mkdir docs
+rmdir docs
+rmdir tmp
+ls
+cd nothere
+mkdir nothere/x

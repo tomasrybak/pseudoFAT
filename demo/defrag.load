@@ -1,0 +1,14 @@
+format 20MB
+incp notes.txt /a.txt
+incp hello.txt /b.txt
+info /a.txt
+info /b.txt
+rm /a.txt
+incp big.txt /big.txt
+info /big.txt
+defrag /big.txt
+info /big.txt
+defrag /big.txt
+defrag /b.txt
+defrag /nothere.txt
+outcp /big.txt big.out
