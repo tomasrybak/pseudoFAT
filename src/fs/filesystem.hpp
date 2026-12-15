@@ -42,6 +42,14 @@ public:
     bool is_formatted() const { return formatted_; }
 
     /**
+     * Path of the disk file as given at start-up. Handlers use it to keep
+     * host-side operations away from the disk file itself.
+     *
+     * @return path of the disk file on the host
+     */
+    const std::string& disk_path() const { return disk_path_; }
+
+    /**
      * Creates an empty filesystem, overwriting the disk file or creating it.
      * The result has only the root directory with `.` and `..`.
      *

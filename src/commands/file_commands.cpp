@@ -41,6 +41,16 @@ void cmd_outcp(Context& ctx, const Args& args) {
     std::filesystem::path temp_path = host_path;
     temp_path += ".tmp";
 
+    // Renaming onto the disk file would replace it under the running
+    // program: later writes go to the unlinked old file and the next start
+    // finds no filesystem. Compared by device and inode, so links are caught
+    // too; a target that does not exist yet sets the error and is not the disk.
+    std::error_code same_error;
+    if (std::filesystem::equivalent(host_path, ctx.fs.disk_path(), same_error)) {
+        std::cout << to_message(Result::InvalidArgument) << "\n";
+        return;
+    }
+
     std::ofstream target(temp_path, std::ios::binary);
     if (!target) {
         std::cout << to_message(Result::PathNotFound) << "\n";

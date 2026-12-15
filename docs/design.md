@@ -66,7 +66,7 @@ the exact string required by the assignment:
 | `CannotCreateFile` | `CANNOT CREATE FILE` | no free cluster, full directory, bad size   |
 | `IoError`          | `I/O ERROR`          | disk file cannot be read (not in the spec)  |
 | `InvalidName`      | `INVALID NAME`       | name too long or with forbidden characters  |
-| `InvalidArgument`  | `INVALID ARGUMENT`   | operation not allowed, e.g. `rmdir /`       |
+| `InvalidArgument`  | `INVALID ARGUMENT`   | operation not allowed, e.g. `rmdir /`, `outcp` onto the disk file |
 | `NoContiguousSpace`| `NO CONTIGUOUS SPACE`| `defrag`: no run of adjacent free clusters  |
 
 The spec allows messages that are more detailed or more precise, as long
@@ -690,6 +690,7 @@ which `fsck.fat` / `chkdsk` repairs.
 
 ```
 handler:
+0. target is the disk file itself     -> INVALID ARGUMENT
 1. open "<target>.tmp" for writing (binary) -> PATH NOT FOUND
 read_file:
 2. lookup(path)                       -> I/O ERROR passes through,
@@ -732,6 +733,16 @@ handler:
   a separate lookup before opening (`cp`-like, needs a second public core
   function and still loses data midway) and deleting the target on
   failure (destroys an existing file when the source is missing).
+- **The disk file is never a target.** The rename would replace the disk
+  file under the running program: the open stream keeps writing to the
+  old, unlinked file, every later change is lost and the next start finds
+  no filesystem. `std::filesystem::equivalent` compares device and inode,
+  so `./disk.img`, a symlink and a hard link are refused too; a target that
+  does not exist yet cannot be the disk. The check belongs to the handler,
+  as the core never sees host paths; `FileSystem::disk_path()` exposes the
+  path the shell was started with. `INVALID ARGUMENT` (§2.1), because the
+  path exists and the spec has no message for an operation that is not
+  allowed.
 - **`close()` is checked.** `std::ofstream` is buffered: the last bytes
   reach the host disk only on `close()`, so a full host disk may show up
   only there.
