@@ -20,4 +20,4 @@ cmake --build build
 
 The disk file is created by the `format` command, e.g. `format 20MB`.
 Sample files and scripts: `demo/` (see `demo/README.md`).
-Design documentation: `docs/design.md`.
+Documentation (Czech): `docs/dokumentace.pdf`.

@@ -4,3 +4,11 @@
 # Assignment materials stay in the repo but not in the submitted archive.
 Zadani2026.pdf export-ignore
 ZOS2024_SP.txt export-ignore
+
+# The submitted archive carries the Czech PDF; the English design notes
+# stay in the repository only.
+docs/design.md export-ignore
+
+# Git configuration is not part of the submission.
+.gitattributes export-ignore
+.gitignore export-ignore
